@@ -422,19 +422,3 @@
     width: 100%;
   }
 }
-
-.dash2ultimaver {
-  border-radius: var(--control-radio);
-  letter-spacing: 0;
-  text-transform: none;
-  min-height: 34px;
-  padding: 7px 14px;
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.app-shell .page--dashboard2 .dash2ultimaver {
-  border-color: var(--claro-borde-suave);
-  color: var(--text-main);
-  background: #f5f9fc;
-}

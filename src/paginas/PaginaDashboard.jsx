@@ -1,6 +1,4 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { leerIdentidadApi } from "../servicios/api/clienteApi";
 import {
   MAX_EVENTOS_ALERTA,
   MAX_EVENTOS_INFO,
@@ -10,8 +8,7 @@ import {
   obtenerEstadoOperativoTunel,
 } from "../servicios/tunel/estadoTunel";
 import { useConexionTunel, useTunel } from "../logicaPantallas/useTunel";
-import { obtenerUltimaMedicionUsuarioApi } from "../servicios/api/registroApi";
-import { formatearFechaHora, formatearNumero, redondear } from "../servicios/formato";
+import { formatearNumero } from "../servicios/formato";
 import { calcularCaudalMaximoM3s, obtenerVelocidadMaximaCalibrada } from "../servicios/tunel/fichaTunel";
 import { VISTAS_TUNEL } from "../components/visor/ajustesTunel.js";
 
@@ -118,85 +115,10 @@ function PanelEventos({ eventos, tipo }) {
   );
 }
 
-function UltimaMedicionUsuario({ estado, onAbrirRegistro }) {
-  const medicion = estado.datos?.medicion || null;
-  const ensayo = estado.datos?.ensayo || null;
-
-  return (
-    <article className="dash2card dash2ultimamedicion">
-      <div className="dash2seccioncabecera">
-        <div>
-          <h3>Última medición de este usuario</h3>
-        </div>
-        <button className="dash2boton dash2ultimaver" type="button" onClick={onAbrirRegistro}>
-          Ver todas
-        </button>
-      </div>
-
-      {estado.cargando ? (
-        <div className="dash2vacio dash2ultimavacio">
-          <strong>Cargando registro</strong>
-          <span>Buscando la ultima medicion guardada.</span>
-        </div>
-      ) : estado.error ? (
-        <div className="dash2vacio dash2ultimavacio">
-          <strong>No se ha podido consultar</strong>
-          <span>{estado.error}</span>
-        </div>
-      ) : medicion ? (
-        <div className="dash2ultimacuerpo">
-          <div className="dash2ultimaprincipal">
-            <span>Medición</span>
-            <strong>{medicion.nombre}</strong>
-            <small>
-              {ensayo?.nombre || "Sin nombre"}
-            </small>
-          </div>
-          <dl className="dash2ultimadatos">
-            <div>
-              <dt>Fecha</dt>
-              <dd>{formatearFechaHora(medicion.creado_en)}</dd>
-            </div>
-            <div>
-              <dt>Duracion</dt>
-              <dd>{formatearTiempoFuncionamiento(medicion.duracion_segundos || 0)}</dd>
-            </div>
-            <div>
-              <dt>Velocidad media</dt>
-              <dd>{redondear(medicion.velocidad_media)} m/s</dd>
-            </div>
-            <div>
-              <dt>Estado</dt>
-              <dd>{medicion.estado}</dd>
-            </div>
-          </dl>
-        </div>
-      ) : (
-        <div className="dash2vacio dash2ultimavacio">
-          <strong>Sin mediciones guardadas</strong>
-          <span>Cuando este usuario registre una medicion, aparecera aqui.</span>
-        </div>
-      )}
-    </article>
-  );
-}
-
 function PaginaDashboard({ onAbrirControl, onAbrirRegistro }) {
   const [mostrarVisor3d, setMostrarVisor3d] = useState(false);
   const [pestanaSupervision, setPestanaSupervision] = useState("resumen");
   const { conexion: conexionTunel } = useConexionTunel();
-  const cliente = useQueryClient();
-  const { identificador: usuario, rol } = leerIdentidadApi() || {};
-  const ultimaMedicion = useQuery({
-    queryKey: ["ultima-medicion", usuario, rol],
-    queryFn: ({ signal }) => obtenerUltimaMedicionUsuarioApi(signal),
-    enabled: Boolean(usuario),
-  });
-  const ultimaMedicionUsuario = {
-    cargando: ultimaMedicion.isLoading,
-    datos: ultimaMedicion.data ?? null,
-    error: ultimaMedicion.isError ? "Comprueba que el servidor esta disponible." : "",
-  };
   const { estadoTunel } = useTunel();
   const ensayoActivo = obtenerEnsayoActivo(estadoTunel);
   const avisosActivos = contarAlarmasActivas(estadoTunel.alarmas);
@@ -212,23 +134,6 @@ function PaginaDashboard({ onAbrirControl, onAbrirRegistro }) {
       window.clearTimeout(temporizador);
     };
   }, []);
-
-  useEffect(() => {
-    async function refrescarSiVisible() {
-      if (document.hidden || !usuario) return;
-      const filtro = { queryKey: ["ultima-medicion", usuario, rol] };
-      await cliente.cancelQueries(filtro);
-      await cliente.invalidateQueries(filtro);
-    }
-
-    window.addEventListener("focus", refrescarSiVisible);
-    window.addEventListener("tunelab:registro-actualizado", refrescarSiVisible);
-
-    return () => {
-      window.removeEventListener("focus", refrescarSiVisible);
-      window.removeEventListener("tunelab:registro-actualizado", refrescarSiVisible);
-    };
-  }, [cliente, usuario, rol]);
 
   const datosContexto = [
     {
@@ -369,10 +274,6 @@ function PaginaDashboard({ onAbrirControl, onAbrirRegistro }) {
             </button>
           </div>
         </aside>
-      </section>
-
-      <section className="dash2inferior">
-        <UltimaMedicionUsuario estado={ultimaMedicionUsuario} onAbrirRegistro={onAbrirRegistro} />
       </section>
     </div>
   );

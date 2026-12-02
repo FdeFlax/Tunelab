@@ -1,7 +1,7 @@
 import { z } from 'zod';
+import { strToU8, zipSync } from 'fflate';
 import { formatearFecha, formatearHora, redondear } from "../formato.js";
 import { crearTrazas, resumirValores } from "../mediciones/analisisMedicion.js";
-import { crearZipSinCompresion } from "./zipSinCompresion.js";
 
 const FORMATO_MEDICION_TUNELAB = "tunelab.medicion";
 const VERSION_FORMATO_MEDICION = "1.3";
@@ -302,7 +302,8 @@ export function descargarZipEnsayo({ ensayo, mediciones = [], fuenteTunel }) {
       };
     }),
   ];
-  const blob = crearZipSinCompresion(archivos);
+  const entradas = Object.fromEntries(archivos.map(({ nombre, contenido }) => [nombre, strToU8(contenido)]));
+  const blob = new Blob([zipSync(entradas, { level: 0 })], { type: 'application/zip' });
   return descargarBlob(blob, normalizarNombreArchivo(ensayo.nombre || "ensayo") + ".zip");
 }
 

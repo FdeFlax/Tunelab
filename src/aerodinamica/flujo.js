@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { leerIdentidadApi, pedirApi } from '../servicios/api/clienteApi.js';
-import { leerCampo } from './campo.js';
+import { leerCampo } from './mapasFlujo.js';
 
 const finalizado = estado => ['completado', 'error', 'cancelado'].includes(estado);
 const errorDefinitivo = error => [401, 404].includes(error?.respuesta?.status);

@@ -6,8 +6,10 @@ self.onmessage = async ({
     const result = await importarGLB(data);
     self.postMessage(result, [result.positions.buffer]);
   } catch (error) {
-    self.postMessage({
-      error: error.message || 'No se ha podido leer el GLB.'
-    });
+    let mensaje = error.message || 'No se ha podido leer el GLB.';
+    if (error instanceof TypeError || error instanceof RangeError) {
+      mensaje = 'El GLB contiene datos incompletos o con un formato incorrecto. Vuelve a exportar la malla.';
+    }
+    self.postMessage({ error: mensaje });
   }
 };

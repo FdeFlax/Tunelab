@@ -209,7 +209,7 @@ body,
   background: var(--claro-relleno);
 }
 
-.app-shell .page :is(.cont2grid, .ens2gridprincipal, .reg2navegador, .docgrid, .dash2operacion, .dash2inferior) {
+.app-shell .page :is(.cont2grid, .ens2gridprincipal, .reg2navegador, .docgrid, .dash2operacion) {
   background: 0 0;
 }
 
@@ -250,11 +250,6 @@ body,
   border-radius: var(--tarjeta-radio);
   background: var(--claro-fondo);
   box-shadow: none;
-}
-
-.app-shell .page .dash2ultimamedicion {
-  padding: 16px var(--tarjeta-espacio);
-  gap: 12px;
 }
 
 @media (max-width: 520px) {

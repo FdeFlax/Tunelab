@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { LIMITES_GLB, geometriaAjustada, maximoTamano, evaluarObjeto } from '../servicios/modelos3d.js';
-import { ORIENTACIONES, cortarCampo, limitesPlano } from './campo.js';
-import { pintarPlano, gradienteRapidez } from './mapas.js';
+import { ORIENTACIONES, cortarCampo, limitesPlano, pintarPlano, gradienteRapidez } from './mapasFlujo.js';
 import { useFlujo } from './flujo.js';
 import VistaObjeto from './vistaObjeto.jsx';
 import './estilo.css';
@@ -48,12 +47,12 @@ export default function Laboratorio() {
   const objeto = useMemo(() => {
     if (!modelo || !tamanoValido) return null;
     let tamano = tamanoElegido ?? 20;
-    let ajuste = geometriaAjustada(modelo.positions, tamano, [0, 0, 0]);
+    let ajuste = geometriaAjustada(modelo.positions, tamano);
     const maximo = parametros ? maximoTamano(ajuste.dimensions, tamano, parametros) : null;
     if (tamanoElegido === null && maximo !== null && tamano > maximo) {
       tamano = maximo;
       ajuste.geometry.dispose();
-      ajuste = geometriaAjustada(modelo.positions, tamano, [0, 0, 0]);
+      ajuste = geometriaAjustada(modelo.positions, tamano);
     }
     return {
       geometria: ajuste.geometry,
@@ -114,7 +113,7 @@ export default function Laboratorio() {
         if (data.error) return terminar(data.error);
         setModelo({ ...data, nombre: archivoGlb.name });
         setTamanoElegido(null);
-        terminar(data.animationsIgnored ? 'Posición estática; animaciones omitidas.' : '');
+        terminar();
       };
       importacion.current.temporizador = setTimeout(() => {
         terminar('La revisión ha superado 30 segundos. Exporta una malla más sencilla.');

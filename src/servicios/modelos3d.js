@@ -1,328 +1,219 @@
-import { Box3, BufferAttribute, BufferGeometry, Euler, LoadingManager, Matrix4, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, LoadingManager, Matrix4, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 export const LIMITES_GLB = {
-  bytes: 20 * 1024 * 1024,
-  bytesEntrada: 100 * 1024 * 1024,
+  bytesEntrada: 20 * 1024 * 1024,
   triangulos: 200000,
   vertices: 600000,
-  nodos: 512
 };
 
-const entero = (v, min, max) => Number.isSafeInteger(v) && v >= min && v <= max;
-const exigir = (condicion, texto) => {
-  if (!condicion) throw new Error(texto);
-};
-
-export function comprobarGLB(buffer, limiteEntrada = LIMITES_GLB.bytesEntrada) {
-  exigir(buffer instanceof ArrayBuffer && buffer.byteLength >= 28, 'El archivo está vacío o incompleto: no contiene una cabecera GLB válida.');
-  exigir(buffer.byteLength <= limiteEntrada, `El GLB supera el límite de ${limiteEntrada / 1048576} MB.`);
-  const vistaBinaria = new DataView(buffer);
-  exigir(vistaBinaria.getUint32(0, true) === 0x46546c67 && vistaBinaria.getUint32(4, true) === 2, 'Selecciona un archivo GLB versión 2. No se admiten GLTF ni archivos renombrados.');
-  exigir(vistaBinaria.getUint32(8, true) === buffer.byteLength, 'El GLB está incompleto o tiene una longitud incorrecta.');
+function entero(valor, minimo, maximo) {
+  return Number.isSafeInteger(valor) && valor >= minimo && valor <= maximo;
 }
 
-// El visor del túnel conserva sus materiales. El filtro de Aerodinámica se registra aparte.
-export class CargadorGLB extends GLTFLoader {
-  parse(data, path, onLoad, onError) {
-    try {
-      comprobarGLB(data);
-    } catch (error) {
-      if (onError) return onError(error);
-      throw error;
-    }
-    return super.parse(data, path, onLoad, onError);
+function comprobarGLB(buffer) {
+  const archivoValido = buffer instanceof ArrayBuffer && buffer.byteLength >= 28 && buffer.byteLength <= LIMITES_GLB.bytesEntrada;
+  if (!archivoValido) {
+    throw new Error('Selecciona un GLB completo de hasta 20 MB.');
   }
-}
-
-// Solo acota los bloques antes de leerlos; GLTFLoader interpreta el GLB y sus vértices.
-function comprobarBloques(buffer) {
-  comprobarGLB(buffer);
-  const vistaBinaria = new DataView(buffer);
-  const bytesJson = vistaBinaria.getUint32(12, true);
-  exigir(vistaBinaria.getUint32(16, true) === 0x4e4f534a && bytesJson <= 2 * 1024 * 1024 && bytesJson % 4 === 0,
-    'La descripción del GLB es demasiado grande o inválida.');
-  const cabeceraBin = 20 + bytesJson;
-  exigir(cabeceraBin + 8 <= buffer.byteLength, 'Falta la geometría binaria del GLB.');
-  const bytesBin = vistaBinaria.getUint32(cabeceraBin, true);
-  exigir(vistaBinaria.getUint32(cabeceraBin + 4, true) === 0x004e4942 && bytesBin % 4 === 0 && cabeceraBin + 8 + bytesBin === buffer.byteLength,
-    'Bloque GLB inválido. Exporta un archivo con una descripción y un bloque binario.');
+  const vista = new DataView(buffer);
+  const cabeceraValida = vista.getUint32(0, true) === 0x46546c67 && vista.getUint32(4, true) === 2 &&
+    vista.getUint32(8, true) === buffer.byteLength;
+  if (!cabeceraValida) {
+    throw new Error('El archivo no es un GLB 2.0 completo.');
+  }
+  const bytesJson = vista.getUint32(12, true);
+  const inicioBin = 20 + bytesJson;
+  const descripcionValida = vista.getUint32(16, true) === 0x4e4f534a && bytesJson <= 2 * 1024 * 1024 &&
+    bytesJson % 4 === 0 && inicioBin + 8 <= buffer.byteLength;
+  if (!descripcionValida) {
+    throw new Error('La descripción del GLB es inválida o demasiado grande.');
+  }
+  const bytesBin = vista.getUint32(inicioBin, true);
+  const bloqueValido = vista.getUint32(inicioBin + 4, true) === 0x004e4942 && bytesBin % 4 === 0 &&
+    inicioBin + 8 + bytesBin === buffer.byteLength;
+  if (!bloqueValido) {
+    throw new Error('Exporta un GLB con un único bloque binario.');
+  }
   return bytesBin;
 }
 
-// Política de importación: geometría estática y acotada, sin cargar apariencia ni URLs.
-// Se ejecuta al registrar el plugin, antes de que GLTFLoader cargue las dependencias.
-function filtrarGeometria(json, bytesBin, rellenos) {
-  exigir(json.asset?.version === '2.0', 'Selecciona un archivo GLB versión 2.');
-  exigir(json.buffers?.length === 1 && json.buffers[0].uri === undefined,
-    'Usa un GLB autónomo, con la geometría incluida en el archivo.');
-  const bytesBuffer = json.buffers[0].byteLength;
-  exigir(entero(bytesBuffer, 1, bytesBin), 'Tamaño del buffer GLB inválido.');
-  const extensiones = new Set([...(json.extensionsUsed || []), ...(json.extensionsRequired || [])]);
-  exigir(![...extensiones].some(e => /draco|meshopt|instancing/i.test(e)), 'Exporta el GLB sin compresión Draco/Meshopt ni instancias GPU.');
-  const textura = ['KHR_texture_transform', 'EXT_texture_webp', 'EXT_texture_avif', 'KHR_texture_basisu'];
-  exigir((json.extensionsRequired || []).every(e => e === 'KHR_mesh_quantization' || e.startsWith('KHR_materials_') || textura.includes(e)),
-    'El GLB requiere una extensión no admitida. Exporta una malla GLB estándar.');
-  exigir(!json.skins?.length, 'Exporta el objeto como una malla estática, sin esqueleto.');
-  const nodos = json.nodes || [];
-  const mallas = json.meshes || [];
-  exigir(nodos.length > 0 && nodos.length <= LIMITES_GLB.nodos && mallas.length <= 128,
-    'El archivo tiene demasiadas piezas. Exporta solo el objeto que quieras estudiar.');
-  const escena = json.scenes?.[json.scene ?? 0];
-  exigir(escena && Array.isArray(escena.nodes) && escena.nodes.length > 0, 'El GLB no tiene una escena visible.');
-  const usados = new Set();
-  let bytesGeometria = 0;
-  function comprobarAccesor(indice, posicion) {
-    const accesor = json.accessors?.[indice];
-    const vista = json.bufferViews?.[accesor?.bufferView];
-    exigir(entero(indice, 0, (json.accessors?.length || 0) - 1) && accesor && vista && !accesor.sparse,
-      'La geometría tiene datos incompletos o dispersos. Exporta una malla estándar.');
-    const bytes = { 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 }[accesor.componentType];
-    exigir(bytes && accesor.type === (posicion ? 'VEC3' : 'SCALAR') && entero(accesor.count, 1, LIMITES_GLB.vertices),
-      'La geometría tiene un tamaño o formato no admitido.');
-    exigir(posicion || [5121, 5123, 5125].includes(accesor.componentType) && !accesor.normalized, 'Índices de triángulos inválidos.');
-    // GLTFLoader decodifica los datos; estos límites evitan rangos falsos y reservas excesivas.
-    const inicio = vista.byteOffset ?? 0;
-    const desplazamientoLocal = accesor.byteOffset ?? 0;
-    const bytesElemento = bytes * (posicion ? 3 : 1);
-    const salto = vista.byteStride ?? bytesElemento;
-    exigir(vista.buffer === 0 && !vista.extensions && entero(inicio, 0, bytesBuffer) && entero(vista.byteLength, 1, bytesBuffer - inicio),
-      'Los datos de la malla exceden el archivo.');
-    const offsetsValidos = entero(desplazamientoLocal, 0, vista.byteLength) && entero(salto, bytesElemento, 252);
-    const alineacionValida = salto % bytes === 0 && (inicio + desplazamientoLocal) % bytes === 0;
-    const finAccesor = desplazamientoLocal + (accesor.count - 1) * salto + bytesElemento;
-    exigir(offsetsValidos && alineacionValida && finAccesor <= vista.byteLength, 'Los datos de la malla exceden el archivo.');
-    // Three necesita el último intervalo completo aunque glTF omita su relleno final.
-    const longitud = Math.floor(desplazamientoLocal / salto) * salto + accesor.count * salto;
-    if (salto !== bytesElemento && longitud > vista.byteLength) {
-      rellenos.set(accesor.bufferView, Math.max(rellenos.get(accesor.bufferView) || 0, longitud));
-    }
-    for (const propiedad of ['min', 'max']) {
-      if (!posicion || !Array.isArray(accesor[propiedad]) || accesor[propiedad].length !== 3 || !accesor[propiedad].every(Number.isFinite)) delete accesor[propiedad];
-    }
-    if (!usados.has(indice)) bytesGeometria += accesor.count * (posicion ? 12 : 4);
-    usados.add(indice);
-    exigir(bytesGeometria <= LIMITES_GLB.bytes, 'La geometría preparada supera 20 MB. Simplifica la malla antes de importarla.');
-    return accesor.count;
+function prepararDescripcion(json, bytesBin) {
+  const estructuraSimple = ['scenes', 'nodes', 'meshes', 'buffers'].every(propiedad =>
+    Array.isArray(json[propiedad]) && json[propiedad].length === 1);
+  const datosPresentes = Array.isArray(json.accessors) && Array.isArray(json.bufferViews);
+  if (!estructuraSimple || !datosPresentes) {
+    throw new Error('Exporta una sola escena y un único objeto de malla con su geometría incluida.');
   }
-  const triangulosPorMalla = mallas.map(malla => {
-    exigir(Array.isArray(malla.primitives) && malla.primitives.length <= 128, 'La malla no tiene superficies válidas.');
-    let cantidad = 0;
-    malla.primitives = malla.primitives.map(p => {
-      exigir((p.mode ?? 4) === 4 && !p.targets && !p.extensions, 'Exporta superficies trianguladas, estáticas y sin compresión.');
-      const vertices = comprobarAccesor(p.attributes?.POSITION, true);
-      const total = p.indices === undefined ? vertices : comprobarAccesor(p.indices, false);
-      exigir(total % 3 === 0, 'Hay un triángulo incompleto en la malla.');
-      cantidad += total / 3;
-      return { attributes: { POSITION: p.attributes.POSITION }, indices: p.indices, mode: 4 };
-    });
-    return cantidad;
-  });
-  const nodosLimpios = nodos.map(nodo => {
-    exigir(nodo.skin === undefined && !nodo.extensions, 'Exporta los nodos como mallas estáticas sin extensiones.');
-    exigir(!nodo.matrix || nodo.translation === undefined && nodo.rotation === undefined && nodo.scale === undefined,
-      'El nodo mezcla dos formatos de transformación.');
-    if (nodo.mesh !== undefined) exigir(entero(nodo.mesh, 0, mallas.length - 1), 'Referencia a una pieza inexistente.');
-    if (nodo.children !== undefined) exigir(Array.isArray(nodo.children), 'Jerarquía de piezas inválida.');
-    for (const [propiedad, tamanoCandidato] of [['matrix', 16], ['translation', 3], ['rotation', 4], ['scale', 3]]) {
-      if (nodo[propiedad] !== undefined) exigir(Array.isArray(nodo[propiedad]) && nodo[propiedad].length === tamanoCandidato && nodo[propiedad].every(v => Number.isFinite(v) && Math.abs(v) <= 1e12),
-        'Transformación del objeto inválida.');
-    }
-    if (nodo.rotation) exigir(Math.abs(Math.hypot(...nodo.rotation) - 1) < 0.001, 'La rotación de una pieza no es válida.');
-    if (nodo.matrix) exigir(nodo.matrix[3] === 0 && nodo.matrix[7] === 0 && nodo.matrix[11] === 0 && nodo.matrix[15] === 1,
-      'La matriz de una pieza no es una transformación afín.');
-    return Object.fromEntries(['mesh', 'children', 'matrix', 'translation', 'rotation', 'scale'].filter(k => nodo[k] !== undefined).map(k => [k, nodo[k]]));
-  });
-  let triangulos = 0;
-  let piezas = 0;
-  const visitados = new Set();
-  function visitar(id, profundidad) {
-    exigir(entero(id, 0, nodos.length - 1) && !visitados.has(id) && profundidad < 64, 'La jerarquía contiene ciclos o piezas repetidas.');
-    visitados.add(id);
-    if (nodos[id].mesh !== undefined) {
-      triangulos += triangulosPorMalla[nodos[id].mesh];
-      piezas++;
-    }
-    exigir(triangulos <= LIMITES_GLB.triangulos, 'El modelo supera 200.000 triángulos. Simplifica la malla antes de importarla.');
-    for (const hijo of nodos[id].children || []) visitar(hijo, profundidad + 1);
+  const escena = json.scenes[0];
+  const nodo = json.nodes[0];
+  const malla = json.meshes[0];
+  const escenaSimple = (json.scene ?? 0) === 0 && Array.isArray(escena?.nodes) &&
+    escena.nodes.length === 1 && escena.nodes[0] === 0;
+  const nodoSimple = nodo?.mesh === 0 && nodo.children === undefined && nodo.skin === undefined && !nodo.extensions;
+  const mallaSimple = Array.isArray(malla?.primitives) && malla.primitives.length === 1;
+  if (!escenaSimple || !nodoSimple || !mallaSimple) {
+    throw new Error('Se necesita una malla sin jerarquías ni esqueletos, con un único grupo de triángulos.');
   }
-  escena.nodes.forEach(id => visitar(id, 0));
-  exigir(triangulos > 0, 'La escena no contiene superficies trianguladas.');
-  const datos = { pieces: piezas, triangles: triangulos, animationsIgnored: Boolean(json.animations?.length) };
-  const geometria = { asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: escena.nodes }],
-    nodes: nodosLimpios, meshes: mallas.map(malla => ({ primitives: malla.primitives })),
-    buffers: [{ byteLength: bytesBuffer }], bufferViews: json.bufferViews, accessors: json.accessors,
-    extensionsUsed: extensiones.has('KHR_mesh_quantization') ? ['KHR_mesh_quantization'] : [] };
+  const matrizAplicada = nodo.matrix === undefined || new Matrix4().fromArray(nodo.matrix).equals(new Matrix4());
+  if (!matrizAplicada) {
+    throw new Error('Aplica las transformaciones en Blender antes de exportar.');
+  }
+  const buffer = json.buffers[0];
+  const bufferIncluido = buffer?.uri === undefined && entero(buffer?.byteLength, 1, bytesBin);
+  const superficie = malla.primitives[0];
+  const triangulosSimples = superficie && (superficie.mode ?? 4) === 4 && !superficie.targets && !superficie.extensions;
+  if (!bufferIncluido || !triangulosSimples) {
+    throw new Error('Exporta triángulos estáticos sin compresión y con los datos incluidos en el GLB.');
+  }
+
+  // Solo se revisan las posiciones y los índices que realmente se cargarán.
+  for (const [indice, tipo] of [[superficie.attributes?.POSITION, 'VEC3'], [superficie.indices, 'SCALAR']]) {
+    if (indice === undefined && tipo === 'SCALAR') continue;
+    const accesor = json.accessors[indice];
+    const vista = json.bufferViews[accesor?.bufferView];
+    const referenciasValidas = entero(indice, 0, json.accessors.length - 1) &&
+      entero(accesor?.bufferView, 0, json.bufferViews.length - 1) && Boolean(vista);
+    if (!referenciasValidas) {
+      throw new Error('La malla hace referencia a datos que no existen.');
+    }
+    const cantidadValida = entero(accesor.count, 1, LIMITES_GLB.vertices);
+    const formatoSimple = accesor.type === tipo && vista.buffer === 0 && vista.byteStride === undefined &&
+      !vista.extensions && !accesor.sparse && !accesor.normalized && !accesor.extensions;
+    if (!cantidadValida || !formatoSimple) {
+      throw new Error('La geometría supera los límites o utiliza un formato no admitido.');
+    }
+    const inicioVista = vista.byteOffset ?? 0;
+    const vistaDentroDelBuffer = entero(inicioVista, 0, buffer.byteLength) &&
+      entero(vista.byteLength, 1, buffer.byteLength - inicioVista);
+    const desplazamientoValido = entero(accesor.byteOffset ?? 0, 0, vista.byteLength);
+    if (!vistaDentroDelBuffer || !desplazamientoValido) {
+      throw new Error('Los datos geométricos están fuera de su bloque binario.');
+    }
+  }
+  // Materiales, texturas, animaciones y atributos no usados se descartan antes de cargar.
+  const descripcion = {
+    asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }],
+    nodes: [{ mesh: 0, translation: nodo.translation, rotation: nodo.rotation, scale: nodo.scale }],
+    meshes: [{ primitives: [{ attributes: { POSITION: superficie.attributes.POSITION }, indices: superficie.indices, mode: 4 }] }],
+    buffers: [{ byteLength: buffer.byteLength }], bufferViews: json.bufferViews, accessors: json.accessors,
+  };
   for (const propiedad of Object.keys(json)) delete json[propiedad];
-  Object.assign(json, geometria);
-  return datos;
+  Object.assign(json, descripcion);
 }
 
 export async function importarGLB(buffer) {
-  const bytesBin = comprobarBloques(buffer);
-  const gestorCarga = new LoadingManager();
-  gestorCarga.setURLModifier(() => { throw new Error('El modelo intenta cargar un recurso externo.'); });
-  let datos;
+  const bytesBin = comprobarGLB(buffer);
+  const gestor = new LoadingManager();
+  gestor.setURLModifier(() => { throw new Error('No se permiten recursos externos.'); });
+  const cargador = new GLTFLoader(gestor);
   let resultado;
-  const cargador = new CargadorGLB(gestorCarga);
+  let geometria;
   cargador.register(lector => {
-    const rellenos = new Map();
-    datos = filtrarGeometria(lector.json, bytesBin, rellenos);
-    return {
-      name: 'TunelabGeometria',
-      loadBufferView(indice) {
-        if (!rellenos.has(indice)) return null; // Los bloques normales los carga Three.
-        const vista = lector.json.bufferViews[indice];
-        return lector.getDependency('buffer', 0).then(buffer => {
-          const bytes = new Uint8Array(rellenos.get(indice));
-          bytes.set(new Uint8Array(buffer, vista.byteOffset || 0, vista.byteLength));
-          return bytes.buffer; // Solo añade ceros de relleno; no cambia ningún vértice.
-        });
-      }
-    };
+    prepararDescripcion(lector.json, bytesBin);
+    return { name: 'TunelabGeometria' };
   });
   try {
     resultado = await cargador.parseAsync(buffer, '');
-    resultado.scene.updateMatrixWorld(true);
-    const posiciones = new Float32Array(datos.triangles * 9);
-    const vertice = new Vector3();
-    let desplazamiento = 0;
-    resultado.scene.traverse(nodo => {
-      if (!nodo.isMesh) return;
-      const atributoPosicion = nodo.geometry.getAttribute('position');
-      const indices = nodo.geometry.index;
-      const total = indices ? indices.count : atributoPosicion.count;
-      const determinante = nodo.matrixWorld.determinant();
-      exigir(Math.abs(determinante) >= 1e-20, 'Una pieza tiene escala cero o una transformación singular.');
-      for (let i = 0; i < total; i++) {
-        // Una reflexión cambia el orden de las caras: intercambiamos sus dos últimos vértices.
-        const esquina = i % 3;
-        let posicionIndice = i;
-        if (determinante < 0 && esquina === 1) posicionIndice = i + 1;
-        if (determinante < 0 && esquina === 2) posicionIndice = i - 1;
-        const indice = indices ? indices.getX(posicionIndice) : posicionIndice;
-        exigir(Number.isInteger(indice) && indice >= 0 && indice < atributoPosicion.count, 'El modelo contiene un índice de vértice inválido.');
-        vertice.fromBufferAttribute(atributoPosicion, indice);
-        vertice.applyMatrix4(nodo.matrixWorld);
-        vertice.toArray(posiciones, desplazamiento);
-        desplazamiento += 3;
-      }
-    });
-    exigir(posiciones.every(Number.isFinite), 'El modelo tiene coordenadas no válidas.');
-    const limites = new Box3().setFromBufferAttribute(new BufferAttribute(posiciones, 3));
-    const dimensiones = limites.getSize(new Vector3()).toArray();
-    const centro = limites.getCenter(new Vector3());
-    const ladoMayor = Math.max(...dimensiones);
-    exigir(ladoMayor > 1e-12 && ladoMayor <= 1e12, 'El objeto no tiene un tamaño utilizable.');
-    for (let i = 0; i < posiciones.length; i += 3) {
-      posiciones[i] = (posiciones[i] - centro.x) / ladoMayor;
-      posiciones[i + 1] = (posiciones[i + 1] - centro.y) / ladoMayor;
-      posiciones[i + 2] = (posiciones[i + 2] - centro.z) / ladoMayor;
+    const malla = resultado.scene.children[0];
+    if (!malla?.isMesh) {
+      throw new Error('El archivo no contiene una malla válida.');
     }
-    // Trimesh revisará cierre, orientación y caras en el servidor antes del cálculo.
-    return { positions: posiciones, dimensions: dimensiones, ...datos };
+    malla.updateMatrix();
+    const transformacionesAplicadas = malla.matrix.equals(new Matrix4());
+    if (!transformacionesAplicadas) {
+      throw new Error('Aplica la posición, rotación y escala en Blender antes de exportar el GLB.');
+    }
+    const posiciones = malla.geometry.getAttribute('position');
+    const indices = malla.geometry.index;
+    const coordenadasValidas = posiciones?.array instanceof Float32Array && posiciones.array.every(Number.isFinite);
+    const total = indices ? indices.count : posiciones?.count;
+    const triangulosValidos = total % 3 === 0 && total / 3 <= LIMITES_GLB.triangulos;
+    if (!coordenadasValidas || !triangulosValidos) {
+      throw new Error('La malla debe tener coordenadas Float32 válidas y hasta 200.000 triángulos completos.');
+    }
+    if (indices) {
+      const indicesEnteros = indices.array instanceof Uint8Array || indices.array instanceof Uint16Array || indices.array instanceof Uint32Array;
+      const indicesValidos = indicesEnteros && indices.array.every(indice => indice < posiciones.count);
+      if (!indicesValidos) {
+        throw new Error('La malla contiene índices inválidos.');
+      }
+      geometria = malla.geometry.toNonIndexed();
+    } else {
+      geometria = malla.geometry.clone();
+    }
+    geometria.computeBoundingBox();
+    const dimensiones = geometria.boundingBox.getSize(new Vector3()).toArray();
+    const ladoMayor = Math.max(...dimensiones);
+    const tamanoUtilizable = ladoMayor > 1e-12 && ladoMayor <= 1e12;
+    if (!tamanoUtilizable) {
+      throw new Error('El objeto no tiene un tamaño utilizable.');
+    }
+    geometria.center();
+    geometria.scale(1 / ladoMayor, 1 / ladoMayor, 1 / ladoMayor);
+    return { positions: geometria.getAttribute('position').array };
   } finally {
+    geometria?.dispose();
     resultado?.scene.traverse(nodo => {
       nodo.geometry?.dispose();
-      if (Array.isArray(nodo.material)) nodo.material.forEach(m => m.dispose());
+      if (Array.isArray(nodo.material)) nodo.material.forEach(material => material.dispose());
       else nodo.material?.dispose();
     });
   }
 }
 
-export function geometriaAjustada(posiciones, tamanoCm, angulos) {
-  if (!Number.isFinite(tamanoCm) || tamanoCm <= 0 || angulos.length !== 3 || angulos.some(v => !Number.isFinite(v) || Math.abs(v) > 180)) throw new Error('Tamaño u orientación fuera del intervalo permitido.');
+export function geometriaAjustada(posiciones, tamanoCm) {
+  const tamanoValido = Number.isFinite(tamanoCm) && tamanoCm > 0;
+  if (!tamanoValido) {
+    throw new Error('El tamaño debe ser mayor que cero.');
+  }
   const geometria = new BufferGeometry();
   geometria.setAttribute('position', new BufferAttribute(posiciones.slice(), 3));
-  const radianes = angulos.map(grados => grados * Math.PI / 180);
-  const rotacion = new Matrix4().makeRotationFromEuler(new Euler(...radianes, 'XYZ'));
-  geometria.applyMatrix4(rotacion).scale(tamanoCm, tamanoCm, tamanoCm);
-  geometria.computeBoundingBox();
-  const centro = geometria.boundingBox.getCenter(new Vector3());
-  geometria.translate(-centro.x, -centro.y, -centro.z);
+  geometria.scale(tamanoCm, tamanoCm, tamanoCm);
+  geometria.center();
   geometria.computeBoundingBox();
   geometria.computeVertexNormals();
-  const dimensiones = geometria.boundingBox.getSize(new Vector3()).toArray();
-  return {
-    geometry: geometria,
-    dimensions: dimensiones
-  };
+  return { geometry: geometria, dimensions: geometria.boundingBox.getSize(new Vector3()).toArray() };
 }
 
-const numero = new Intl.NumberFormat('es-ES', {
-  maximumFractionDigits: 2
-});
-const EJES = ['longitud', 'altura', 'ancho'];
 export function maximoTamano(medidas, tamano, config) {
   const medidasValidas = Array.isArray(medidas) && medidas.length === 3 &&
     medidas.every(dimension => Number.isFinite(dimension) && dimension >= 0) &&
     medidas.some(dimension => dimension > 0);
   if (!Number.isFinite(tamano) || tamano <= 0 || !medidasValidas) return null;
-
   const paso = Math.min(0.5, config.pasoCm / 2);
   const margen = Math.min(0.01, config.pasoCm / 100);
   let limite = Infinity;
-  medidas.forEach((dimension, eje) => {
-    if (dimension === 0) return;
-    const maximoEje = tamano * (config.maximosObjetoCm[eje] - margen) / dimension;
+  for (let eje = 0; eje < 3; eje++) {
+    if (medidas[eje] === 0) continue;
+    const maximoEje = tamano * (config.maximosObjetoCm[eje] - margen) / medidas[eje];
     limite = Math.min(limite, maximoEje);
-  });
+  }
   return Number((Math.floor(limite / paso) * paso).toFixed(8));
 }
+
+const numero = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 });
+const EJES = ['longitud', 'altura', 'ancho'];
+
 export function evaluarObjeto(objeto, config) {
-  if (!objeto) return {
-    motivo: 'Importa un objeto para calcular el flujo.'
-  };
+  if (!objeto) return { motivo: 'Importa un objeto para calcular el flujo.' };
   if (!config) return { motivo: 'Esperando la configuración del servidor.' };
-  const minimoCm = config.minimoObjetoCm;
-  const maximos = config.maximosObjetoCm;
-  const margenCm = Math.min(0.01, config.pasoCm / 100);
-  const paso = Math.min(0.5, config.pasoCm / 2);
   const medidas = objeto.medidas;
   if (!Array.isArray(medidas) || medidas.length !== 3 || medidas.some(d => !Number.isFinite(d) || d <= 0)) {
-    return {
-      titulo: 'El objeto no tiene volumen utilizable',
-      motivo: 'Las tres dimensiones deben ser mayores que cero. Importa una malla con volumen.'
-    };
+    return { titulo: 'El objeto no tiene volumen utilizable', motivo: 'Las tres dimensiones deben ser mayores que cero.' };
   }
-  const fuera = [];
-  medidas.forEach((dimension, eje) => {
-    let limite;
-    if (dimension < minimoCm) {
-      limite = `mínimo ${numero.format(minimoCm)}`;
-    } else if (dimension > maximos[eje]) {
-      limite = `máximo ${numero.format(maximos[eje])}`;
-    } else {
-      return;
-    }
-    fuera.push(`${EJES[eje]}: ${numero.format(dimension)} cm (${limite} cm)`);
-  });
-  if (!fuera.length) return {
-    motivo: ''
-  };
-
-  // Proponer una escala explícita, sin modificar el archivo ni deformar el objeto.
-  // Un pequeño margen evita recomendar valores que float32 redondee fuera del límite.
-  let ajuste = null;
-  if (Number.isFinite(objeto.tamano) && objeto.tamano > 0) {
-    const maximo = maximoTamano(medidas, objeto.tamano, config);
-    for (let tamanoCandidato = paso; tamanoCandidato <= maximo; tamanoCandidato += paso) {
-      const cabeEnSeccion = medidas.every((dimension, eje) => {
-        const nuevaDimension = dimension * tamanoCandidato / objeto.tamano;
-        return nuevaDimension >= minimoCm + margenCm && nuevaDimension <= maximos[eje] - margenCm;
-      });
-      const esMasCercano = ajuste === null ||
-        Math.abs(tamanoCandidato - objeto.tamano) < Math.abs(ajuste - objeto.tamano);
-      if (cabeEnSeccion && esMasCercano) ajuste = Number(tamanoCandidato.toFixed(8));
+  const detalles = [];
+  for (let eje = 0; eje < 3; eje++) {
+    const minimo = config.minimoObjetoCm;
+    const maximo = config.maximosObjetoCm[eje];
+    if (medidas[eje] < minimo || medidas[eje] > maximo) {
+      detalles.push(`${EJES[eje]}: ${numero.format(medidas[eje])} cm; permitido: ${numero.format(minimo)}–${numero.format(maximo)} cm`);
     }
   }
-  const ampliar = ajuste !== null && ajuste > objeto.tamano;
+  if (!detalles.length) return { motivo: '' };
   return {
     titulo: 'Revisa el tamaño',
-    motivo: ajuste === null ? 'Con estas proporciones, no hay un tamaño compatible con el cálculo actual.' : `El objeto es demasiado ${ampliar ? 'pequeño' : 'grande'} para este cálculo.`,
-    detalles: `${fuera.join('; ')}. Separación entre puntos: ${numero.format(config.pasoCm)} cm. Son límites de esta configuración; cumplirlos no garantiza la precisión del resultado.`,
-    notaAjuste: ajuste === null ? '' : 'Cambiará el tamaño del objeto completo, manteniendo sus proporciones.',
-    accionAjuste: ajuste === null ? '' : `${ampliar ? 'Ampliar' : 'Reducir'} a ${numero.format(ajuste)} cm`,
-    ajuste
+    motivo: 'Ajusta el tamaño del objeto para que sus tres dimensiones estén dentro de los límites.',
+    detalles: detalles.join('; '),
   };
 }

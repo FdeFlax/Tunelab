@@ -17,7 +17,7 @@ También se utilizan React, React Three Fiber, Drei, Chart.js y su complemento d
 
 Si se distribuyen paquetes instalados o una aplicación compilada, deben acompañarse de los avisos de los componentes incluidos. No todos tienen la misma licencia: Lucide incluye avisos ISC y MIT, y algunos paquetes de cálculo contienen componentes con condiciones adicionales. Los avisos aquí conservados no sustituyen los de esas distribuciones.
 
-El GLB de ejemplo es propio y se regenera con `node scripts/crear-ejemplo-glb.mjs`.
+El GLB de ejemplo es propio y se incluye en `public/models/aerodinamica/ejemplo.glb`.
 
 Las licencias de las bibliotecas no conceden derechos sobre los modelos 3D importados. Los recursos de terceros deben conservar su autor, origen y licencia. No se asigna con este documento una licencia general al código propio de Tunelab; `private: true` en `package.json` tampoco constituye una licencia.
 

@@ -1,5 +1,4 @@
 import { Bolt, CirclePlus, House, Info, Menu, NotepadText, SquareArrowRightEnter, User, UserStar, Wind } from "lucide-react";
-import { AERODINAMICA_VISIBLE } from "../../funcionalidades";
 
 function BarraLateral({
   paginaActual,
@@ -19,7 +18,7 @@ function BarraLateral({
     { id: "inspeccion", label: "Inspección", icon: Info },
     { id: "control", label: "Control", icon: Bolt },
     { id: "registro", label: "Registro", icon: NotepadText },
-    ...(AERODINAMICA_VISIBLE ? [{ id: "aerodinamica", label: "Aerodinámica", icon: Wind }] : []),
+    { id: "aerodinamica", label: "Aerodinámica", icon: Wind },
     { id: "docente", label: "Docente", icon: UserStar },
   ];
 

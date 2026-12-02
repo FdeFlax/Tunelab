@@ -81,10 +81,6 @@ export async function borrarEnsayoDocenteApi(ensayoId) {
   });
 }
 
-export async function obtenerUltimaMedicionUsuarioApi(signal) {
-  return pedirApi("/mediciones/ultima", { signal });
-}
-
 export async function listarMuestrasMedicionApi(medicionId, signal) {
   return pedirApi(`/mediciones/${medicionId}/muestras`, { signal });
 }

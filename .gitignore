@@ -16,6 +16,10 @@ dist-ssr
 .env.production
 coverage
 
+# Las pruebas se conservan en una copia privada fuera de este repositorio.
+/tests/
+/backend/tests/
+
 # Editor directories and files
 .vscode/
 .idea

@@ -1,13 +1,12 @@
 import { memo, useEffect, useMemo } from 'react';
-import { Html } from '@react-three/drei';
-import { useLoader, useThree } from '@react-three/fiber';
-import { CargadorGLB } from '../../servicios/modelos3d.js';
+import { Html, useGLTF } from '@react-three/drei';
+import { useThree } from '@react-three/fiber';
 import CONFIGURACION_TUNEL from '../../../shared/tunel.json';
 import { VISTAS_TUNEL } from './ajustesTunel.js';
 
 const MODELO_GLB = CONFIGURACION_TUNEL.modeloGlb;
 const VISTA = VISTAS_TUNEL.visor;
-useLoader.preload(CargadorGLB, MODELO_GLB);
+useGLTF.preload(MODELO_GLB, false, false);
 
 const PuntosInteres = memo(function PuntosInteres({ puntos, puntoActivoId, onSeleccionarPunto }) {
   function detenerEventoEtiqueta(evento) {
@@ -52,7 +51,7 @@ export const ModeloTunel = memo(function ModeloTunel({
   desplazamientoModelo = VISTA.desplazamientoModelo,
   mostrarPuntosInteres = true,
 }) {
-  const { scene } = useLoader(CargadorGLB, MODELO_GLB);
+  const { scene } = useGLTF(MODELO_GLB, false, false);
   const { gl } = useThree();
   const { escenaVisor, materialesVisor, texturasVisor } = useMemo(() => {
     const escenaVisor = scene.clone(true);

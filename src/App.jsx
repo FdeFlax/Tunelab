@@ -6,7 +6,6 @@ import PaginaEnsayos from "./paginas/PaginaEnsayos";
 import PaginaRegistro from "./paginas/PaginaRegistro";
 import PaginaDocente from "./paginas/PaginaDocente";
 import PaginaAerodinamica from "./paginas/PaginaAerodinamica";
-import { AERODINAMICA_VISIBLE } from "./funcionalidades";
 import BarraLateral from "./components/interfaz/BarraLateral";
 import LoginLocal from "./components/interfaz/LoginLocal";
 import { borrarIdentidadApi, configurarIdentidadApi, leerIdentidadApi } from "./servicios/api/clienteApi";
@@ -29,8 +28,7 @@ function leerUsuarioInicial() {
 
 function App() {
   const { estadoTunel, accionesTunel } = useTunel();
-  const [paginaSolicitada, setPaginaActual] = useState("dashboard");
-  const paginaActual = paginaSolicitada === "aerodinamica" && !AERODINAMICA_VISIBLE ? "dashboard" : paginaSolicitada;
+  const [paginaActual, setPaginaActual] = useState("dashboard");
   const [aerodinamicaVisitada, setAerodinamicaVisitada] = useState(false);
   const [usuarioActual, setUsuarioActual] = useState(leerUsuarioInicial);
   const [barraAbierta, setBarraAbierta] = useState(true);
@@ -65,7 +63,6 @@ function App() {
   }
 
   function cambiarPaginaSegura(pagina) {
-    if (pagina === "aerodinamica" && !AERODINAMICA_VISIBLE) return;
     if (pagina === "docente" && !esDocente) {
       mostrarAvisoGlobal("La pagina Docente solo esta disponible para profesorado y personal tecnico");
       return;
@@ -175,7 +172,7 @@ function App() {
             <h1>{obtenerTituloPagina()}</h1>
           </header>
           {renderizarPagina()}
-          {AERODINAMICA_VISIBLE && aerodinamicaVisitada && (
+          {aerodinamicaVisitada && (
             <div hidden={paginaActual !== "aerodinamica"}>
               <PaginaAerodinamica key={usuarioActual.id} />
             </div>

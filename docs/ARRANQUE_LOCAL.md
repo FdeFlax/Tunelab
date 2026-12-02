@@ -6,7 +6,7 @@ Primero inicia MySQL desde Servicios de Windows o mediante el procedimiento de t
 
 **`npm start` y `npm run dev` hacen lo mismo**, desde la raíz del proyecto. El comando `npm run dev:web` queda reservado para trabajar solo en el frontend con la API ya disponible. Abrir un marcador del navegador no inicia los servidores. La pantalla de acceso comprueba su disponibilidad, deshabilita los perfiles mientras faltan servicios y se recupera automáticamente sin recargar.
 
-El lanzador:
+El lanzador se encuentra en `scripts/iniciar-tunelab.ps1` e incluye las funciones de comprobación y el arranque:
 
 1. Comprueba Python, las dependencias y la configuración de la web y de la API.
 2. Consulta la base de datos con las credenciales configuradas. Si MySQL está detenido o rechaza la conexión, muestra el problema.
@@ -66,6 +66,8 @@ npm ci
 py -3.13 -m venv backend/.venv
 backend/.venv/Scripts/python.exe -m pip install -r backend/requirements.txt
 ```
+
+Los requisitos incluyen el soporte RSA de PyMySQL para conectarse con los métodos de autenticación de MySQL 8.
 
 Copia `backend/.env.example` a `backend/.env` **solo si todavía no existe**, y completa la conexión real de MySQL. No compartas el archivo con contraseñas ni lo subas al repositorio. El `.env` de la raíz es opcional: la web y el lanzador ya usan la dirección local de la API por defecto.
 
@@ -146,7 +148,11 @@ Este arranque sigue siendo para desarrollo y demostración local: utiliza Vite. 
 
 El dominio configurado es de 100 × 70 × 70 cm, con celdas de 1 cm y 101 × 71 × 71 nodos. Las dimensiones son provisionales: el informe preliminar y el manual difieren (70 × 70 frente a 60 × 60 cm) y falta contrastarlas físicamente. Se representa la sección de ensayo, sin la contracción, el difusor, el ventilador ni soportes.
 
-El GLB se lee directamente con `GLTFLoader` de Three.js en un Web Worker. Un filtro registrado en el cargador conserva posiciones, índices y transformaciones, descartando materiales, texturas, cámaras y animaciones antes de cargarlos. No se genera un segundo GLB ni se solicitan recursos externos. Se mantienen los límites de 100 MB por archivo, 2 MB para su descripción, 20 MB de datos geométricos, 200.000 triángulos visibles y 512 nodos, además de las comprobaciones de rangos y jerarquía.
+El GLB se lee con `GLTFLoader` de Three.js en un Web Worker. Aerodinámica admite archivos GLB 2.0 de hasta 20 MB, con una escena, un único objeto de malla y un grupo de triángulos. Se utiliza la geometría estática, sin esqueletos, jerarquías ni extensiones que modifiquen la geometría. Los materiales, texturas, animaciones y atributos ajenos al cálculo se descartan antes de cargar; no se exige que el archivo carezca de esos datos. No se admite geometría comprimida. Las posiciones deben utilizar Float32 sin datos intercalados. Antes de cargar se limita la descripción a 2 MB y cada accesor a 600.000 elementos. También se comprueban las referencias y que los bloques y desplazamientos estén dentro del buffer. Three.js interpreta los datos binarios; después se comprueban las transformaciones, las coordenadas, los índices y el máximo de 200.000 triángulos, antes de generar la geometría de visualización. El cargador conserva únicamente la geometría, sin cargar materiales ni solicitar recursos externos. Trimesh revisa la geometría en el servidor antes del cálculo.
+
+Antes de exportar desde Blender, prepara una única malla, aplica los modificadores necesarios y utiliza **Objeto → Aplicar → Todas las transformaciones** en modo Objeto. Exporta únicamente la malla como GLB, sin materiales, animaciones ni compresión. Su orientación debe quedar preparada en Blender; en Aerodinámica se puede modificar el tamaño. Unir piezas no garantiza un sólido cerrado: revisa también los bordes abiertos y la orientación de las caras.
+
+Estas restricciones afectan a los archivos importados en Aerodinámica. El modelo fijo del túnel se carga mediante `useGLTF` de Drei y conserva sus piezas, materiales y texturas.
 
 La geometría estática se centra y escala antes de enviar sus triángulos al servidor. El lado mayor inicial es de 20 cm, ajustado si no cabe; puede cambiarse desde la interfaz. El navegador comprueba las dimensiones, pero permite previsualizar una malla abierta. Al solicitar el cálculo, Trimesh comprueba el cierre, las caras y su orientación antes de voxelizar o iniciar XLB. Si el sólido no es válido, el servidor devuelve un aviso y no genera mapas. No hay reparación automática ni comprobación completa de autointersecciones. Los detalles de tamaño próximo a una celda no quedan bien resueltos.
 
@@ -183,33 +189,27 @@ e = (HR/100) · f · 611,2 · exp(17,62 t/(243,12+t))  [Pa]
 
 Estas referencias respaldan los métodos empleados; no validan por sí solas la configuración concreta del túnel. Los avisos de software se conservan en [licencias](licencias/README.md).
 
-## Pruebas
+<a id="comprobacion-de-la-instalacion"></a>
 
-Desde la raíz, las comprobaciones del frontend y del lanzador son:
+## Comprobación de la instalación
+
+Desde la raíz, con las dependencias instaladas:
 
 ```powershell
 npm run lint
-npm test
 npm run build
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/arranque-local.Tests.ps1
 ```
 
-Las pruebas del servidor utilizan SQLite y sustituyen los recursos externos cuando corresponde. Para ejecutarlas en una terminal de pruebas:
+Con MySQL iniciado y configurado, ejecuta `npm start`. Cuando estén disponibles la API y la web, `npm run diagnostico` permite comprobar sus dependencias, la conexión con MySQL, las migraciones, el capturador y la configuración del acceso local. El diagnóstico no inicia servicios ni crea ensayos.
 
-```powershell
-$env:DATABASE_URL = 'sqlite://'
-$env:ENTORNO = 'produccion'
-$env:AUTENTICACION_MODO = 'bloqueada'
-$env:PYTHONUTF8 = '1'
-Set-Location backend
-.\.venv\Scripts\python.exe -m unittest discover -s tests -v
-Set-Location ..
-```
+Para revisar el funcionamiento desde el navegador:
 
-Estas variables solo afectan a esa terminal; ciérrala al terminar y utiliza otra para el arranque diario con MySQL. No se modifica `backend/.env`. Las pruebas de base de datos usan SQLite temporal y no alteran los ensayos reales. No sustituyen una prueba de integración con MySQL ni un cálculo completo en GPU.
+1. Accede con Alumno Demo y comprueba la carga del Dashboard y del modelo en Inspección.
+2. Crea un ensayo de demostración y registra una medición corta desde Control.
+3. Consulta sus muestras y gráficas en Registro, descarga la medición e importa el JSON para comprobar que se muestra el mismo contenido.
+4. Accede con Profesor Demo y comprueba que puedes consultar los ensayos del alumno.
+5. Si has instalado el entorno opcional de Aerodinámica, importa `public/models/aerodinamica/ejemplo.glb` y solicita un cálculo con una consigna mayor que cero.
 
-La validación de sólidos se comprueba por separado con el entorno de Aerodinámica, desde la raíz. Estas pruebas utilizan Trimesh, sin ejecutar XLB ni acceder a MySQL:
+Estas acciones crean datos de demostración: utiliza una base destinada a esta revisión. La comprobación de funcionamiento del cálculo no equivale a una validación de su precisión física.
 
-```powershell
-tmp/evaluacion-xlb/.venv/Scripts/python.exe -X utf8 -m unittest discover -s tests -p test_geometria_flujo3d.py -v
-```
+Las pruebas automatizadas se conservan en una copia privada, fuera de esta entrega. No se necesitan para instalar ni ejecutar la aplicación.

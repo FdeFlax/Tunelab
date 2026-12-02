@@ -35,8 +35,7 @@ MySQL debe estar iniciado por separado antes de ejecutar el comando. También pu
 | `backend/alembic/` | Migraciones de MySQL; se conserva la cadena completa. |
 | `shared/` | Dimensiones, calibraciones y parámetros del túnel. |
 | `public/` | Icono, modelo optimizado del túnel y GLB de ejemplo. |
-| `scripts/` | Arranque, preparación de MySQL, cálculo XLB y generador del GLB de ejemplo. |
-| `tests/`, `backend/tests/` | Pruebas automatizadas. |
+| `scripts/` | Arranque local, comprobación del frontend y cálculo XLB. |
 | `docs/` | Guía de instalación, referencias del cálculo y licencias de terceros. |
 
 ## Alcance actual
@@ -51,12 +50,11 @@ Desde la raíz, con las dependencias instaladas:
 
 ```powershell
 npm run lint
-npm test
 npm run build
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/arranque-local.Tests.ps1
+npm run diagnostico
 ```
 
-Las instrucciones para las pruebas de Python están en la [guía](docs/ARRANQUE_LOCAL.md#pruebas). Las pruebas usan bases temporales y no modifican los ensayos de MySQL.
+El diagnóstico requiere MySQL, la API y la web disponibles; comprueba su estado sin arrancarlos. La [guía](docs/ARRANQUE_LOCAL.md#comprobacion-de-la-instalacion) incluye las comprobaciones manuales de la aplicación. La batería de pruebas automatizadas se conserva por separado y no forma parte de esta entrega pública.
 
 ## Licencias
 
