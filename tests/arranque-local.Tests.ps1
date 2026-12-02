@@ -35,13 +35,6 @@ $script:respuestaAcceso = '<html>Otro servidor</html>'
 Verificar (-not (Test-AccesoLocal 'http://127.0.0.1:8010/api/usuarios')) 'Rechaza una pagina HTML en el puerto de la API'
 Remove-Item Function:\Invoke-WebRequest
 
-function Get-Service { return [pscustomobject]@{Name='TunelabMySQL'; Status='Running'} }
-function Start-Service { throw 'No debe iniciar de nuevo un servicio activo' }
-function Start-Process { throw 'No debe crear procesos cuando el servicio ya existe' }
-Iniciar-MySql '' 'no-se-usa.exe' 'no-se-usa.ini'
-Verificar $true 'Reutiliza MySQL activo sin pedir permisos ni abrir otra copia'
-Remove-Item Function:\Get-Service, Function:\Start-Service, Function:\Start-Process
-
 function Leer-JsonHttp { throw 'No debe esperar una respuesta de un proceso cerrado' }
 try {
     Esperar-Servidor 'http://127.0.0.1/' ([pscustomobject]@{HasExited=$true}) 'error.log'

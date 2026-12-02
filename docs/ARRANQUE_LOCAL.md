@@ -2,19 +2,18 @@
 
 ## Uso diario
 
-Haz doble clic en **`iniciar-tunelab.cmd`**. Es el único archivo que necesitas abrir: comprueba MySQL, arranca la API y la web, y abre <http://127.0.0.1:5173/> cuando están preparados. No es necesario abrir tres terminales.
+Primero inicia MySQL desde Servicios de Windows o mediante el procedimiento de tu instalación. Después haz doble clic en **`iniciar-tunelab.cmd`**: comprueba la conexión con la base de datos, arranca la API y la web, y abre <http://127.0.0.1:5173/> cuando están preparadas.
 
 **`npm start` y `npm run dev` hacen lo mismo**, desde la raíz del proyecto. El comando `npm run dev:web` queda reservado para trabajar solo en el frontend con la API ya disponible. Abrir un marcador del navegador no inicia los servidores. La pantalla de acceso comprueba su disponibilidad, deshabilita los perfiles mientras faltan servicios y se recupera automáticamente sin recargar.
 
 El lanzador:
 
 1. Comprueba Python, las dependencias y la configuración de la web y de la API.
-2. Si hace falta, inicia MySQL local usando el servicio existente o con los permisos normales del usuario. Si sus archivos requieren permisos de sistema, ofrece preparar el servicio una sola vez.
-3. Ejecuta una consulta real a la base de datos con las credenciales configuradas.
-4. Aplica las migraciones antes de arrancar una API nueva. No migra mientras una API existente sigue funcionando.
-5. Comprueba el esquema de la base de datos y que el proceso de captura esté vivo.
-6. Verifica que la API y la web pertenecen a esta carpeta y que el acceso demo local está habilitado.
-7. Comprueba que el acceso de Alumno Demo funciona realmente y abre el navegador. Si hay un error, deja el mensaje visible y no abre una web incompleta. Esa comprobación puede dar de alta el perfil demo en el primer arranque; no crea ensayos ni mediciones y no se ejecuta en modo diagnóstico.
+2. Consulta la base de datos con las credenciales configuradas. Si MySQL está detenido o rechaza la conexión, muestra el problema.
+3. Aplica las migraciones antes de arrancar una API nueva. No migra mientras una API existente sigue funcionando.
+4. Comprueba el esquema de la base de datos y que el proceso de captura esté vivo.
+5. Verifica que la API y la web pertenecen a esta carpeta y que el acceso demo local está habilitado.
+6. Comprueba que el acceso de Alumno Demo funciona realmente y abre el navegador. Si hay un error, deja el mensaje visible y no abre una web incompleta. Esa comprobación puede dar de alta el perfil demo en el primer arranque; no crea ensayos ni mediciones y no se ejecuta en modo diagnóstico.
 
 Si ya está funcionando, reutiliza los procesos. Un segundo doble clic simultáneo no lanza otro arranque. El puerto de la web es siempre **5173**: no salta silenciosamente al 5174 si encuentra otro proceso.
 
@@ -33,8 +32,6 @@ Los registros están en la carpeta **`logs` del proyecto**, excluida de Git:
 | `frontend.log`, `frontend-error.log` | Salida de Vite iniciado por el lanzador |
 | `migraciones.log`, `migraciones-error.log` | Actualización del esquema |
 | `diagnostico-error.log` | Fallos al ejecutar las comprobaciones de configuración |
-| `mysql.log`, `mysql-error.log` | Salida de MySQL cuando se inicia sin servicio |
-| `mysql-servicio.log` | Preparación única del servicio de Windows |
 
 Se reutilizan los mismos archivos en cada arranque de esos procesos, sin acumular copias. Los servidores iniciados anteriormente de otra forma pueden seguir escribiendo en sus registros originales.
 
@@ -45,8 +42,8 @@ La dirección <http://127.0.0.1:8010/api/listo> devuelve 200 cuando están dispo
 | Mensaje o situación | Acción |
 | --- | --- |
 | Faltan dependencias | Sigue la preparación inicial de abajo. |
-| Windows no autoriza preparar MySQL | Abre el lanzador directamente y acepta la preparación inicial del servicio; la aplicación no puede sustituir ese permiso. |
-| MySQL se cierra al arrancar | Consulta `mysql-error.log`; no borres archivos ni inicialices otra base de datos. |
+| MySQL está detenido | Inícialo desde Servicios de Windows o mediante el procedimiento de tu instalación y vuelve a abrir Tunelab. |
+| MySQL se cierra al arrancar | Consulta el registro de errores de tu instalación de MySQL. |
 | MySQL rechaza credenciales o permisos | Revisa `DATABASE_URL` en `backend/.env`. |
 | La base de datos no existe | Crea la base de datos indicada y concede permisos a su usuario; las migraciones crearán las tablas. |
 | API antigua o de otra carpeta en 8010 | Termina cualquier medición, cierra esa API y vuelve a lanzar Tunelab. No abras un segundo controlador. |
@@ -94,25 +91,11 @@ Los límites predeterminados son 20 ensayos por usuario y 15 mediciones por ensa
 
 ## MySQL en Windows
 
-El arranque diario utiliza el servicio existente si lo hay. Sin servicio, intenta iniciar MySQL como usuario normal. Si los archivos de datos solo son accesibles al sistema o a administradores, solicita preparar un servicio de inicio automático una sola vez; no cambia sus permisos.
+La instalación y el arranque de MySQL se gestionan por separado. Si ya está instalado como servicio, abre **Servicios** (`services.msc`), localiza el servicio de tu instalación e inícialo. Si está configurado con inicio automático y ya está en ejecución, puedes abrir Tunelab directamente. Para instalaciones sin servicio, utiliza su procedimiento habitual de arranque.
 
-También puedes preparar el servicio expresamente, sin abrir antes una terminal como administrador:
+El lanzador utiliza `DATABASE_URL` de `backend/.env` para conectarse. No busca servicios de MySQL, no los instala y no solicita permisos de administrador. Quitar el antiguo script de instalación del proyecto no desinstala ni modifica los servicios que ya tenga el equipo.
 
-```powershell
-# Desde la raíz del proyecto:
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\instalar-mysql-servicio.ps1
-```
-
-Windows solicita elevación únicamente para ese paso. El instalador reutiliza los datos y la configuración actuales; no crea una base de datos nueva. Registra `TunelabMySQL` con inicio automático, o reutiliza un servicio que apunte al mismo ejecutable y configuración. Si encuentra otra instalación o un proceso manual, se detiene sin interrumpirlo ni crear duplicados. MySQL recomienda este modo de ejecución en su [documentación oficial para Windows](https://dev.mysql.com/doc/refman/8.4/en/windows-start-service.html).
-
-El lanzador busca `TunelabMySQL`, `MySQL84`, `MySQL80` o `MySQL`, y detecta otros servicios de mysqld si no encuentra esos nombres. Ante varias alternativas no identificadas exige elegir una. Puedes pasar nombre o rutas explícitamente:
-
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\iniciar-tunelab.ps1 -ServicioMySql MiServicioMySQL
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\iniciar-tunelab.ps1 -EjecutableMySql 'D:\MySQL\bin\mysqld.exe' -ConfiguracionMySql 'D:\MySQL\my.ini'
-```
-
-El host y el puerto de MySQL se leen de `DATABASE_URL`. No se intenta arrancar un servidor remoto. Los parámetros `-NoAbrirNavegador` y `-Diagnostico` permiten utilizar el mismo lanzador desde una terminal o en las comprobaciones.
+Los parámetros `-NoAbrirNavegador` y `-Diagnostico` siguen disponibles. Se han retirado `-ServicioMySql`, `-EjecutableMySql` y `-ConfiguracionMySql`, ya que el lanzador no inicia MySQL.
 
 ## Instalación opcional de Aerodinámica
 

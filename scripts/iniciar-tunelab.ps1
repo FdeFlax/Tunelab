@@ -1,9 +1,6 @@
 param(
     [switch]$NoAbrirNavegador,
-    [switch]$Diagnostico,
-    [string]$ServicioMySql,
-    [string]$EjecutableMySql = 'C:\Program Files\MySQL\MySQL Server 8.4\bin\mysqld.exe',
-    [string]$ConfiguracionMySql = 'C:\ProgramData\MySQL\MySQL Server 8.4\my.ini'
+    [switch]$Diagnostico
 )
 
 $ErrorActionPreference = 'Stop'
@@ -39,18 +36,10 @@ try {
     if ($webConfig.estado -ne 'ok') { throw $webConfig.detalle }
     Escribir-Estado 'OK' 'Dependencias y configuracion leidas.'
 
-    if (-not $Diagnostico -and -not (Test-Puerto $config.host $config.puerto)) {
-        if ($config.host -notin @('localhost', '127.0.0.1', '::1')) { throw 'La base de datos configurada es remota y no responde. Este lanzador solo inicia MySQL en el equipo local.' }
-        Escribir-Estado '...' 'Comprobando el servicio de MySQL...'
-        Iniciar-MySql $ServicioMySql $EjecutableMySql $ConfiguracionMySql
-        $limite = (Get-Date).AddSeconds(30)
-        while (-not (Test-Puerto $config.host $config.puerto) -and (Get-Date) -lt $limite) { Start-Sleep -Milliseconds 500 }
-        if (-not (Test-Puerto $config.host $config.puerto)) { throw 'MySQL no escucha en el puerto configurado. Consulta logs\mysql-error.log y el registro de su servicio, si lo utilizas.' }
-    }
     $bd = Ejecutar-Json $python @('-m', 'app.diagnostico') $backend
     if ($bd.estado -ne 'ok') {
         Escribir-Estado 'ERROR' $bd.detalle
-        if (-not $Diagnostico) { throw 'La base de datos no esta lista. No se abrira el navegador.' }
+        if (-not $Diagnostico) { throw 'La base de datos no esta lista. Inicia MySQL por separado y revisa backend/.env antes de volver a abrir Tunelab.' }
     } else { Escribir-Estado 'OK' "MySQL admite consultas. Esquema: $($bd.esquema)." }
 
     $api = Leer-JsonHttp $urlApi

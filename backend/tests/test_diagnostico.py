@@ -61,7 +61,7 @@ class DiagnosticoTests(unittest.TestCase):
         configuracion = SimpleNamespace(database_url="mysql+pymysql://privado:SECRETO@127.0.0.1:3307/db",
             entorno="desarrollo", autenticacion_modo="demo", cors_origins_lista=["http://127.0.0.1:5173"])
         datos = informacion_configuracion(configuracion)
-        self.assertEqual(datos["puerto"], 3307)
+        self.assertEqual(datos["motor"], "mysql")
         self.assertTrue(datos["acceso_local"])
         self.assertNotIn("SECRETO", json.dumps(datos))
         self.assertNotIn("privado", json.dumps(datos))

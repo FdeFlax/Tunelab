@@ -1,4 +1,4 @@
-const arrancar = "Abre iniciar-tunelab.cmd para iniciar la aplicación completa. El acceso se habilitará automáticamente cuando esté lista.";
+const arrancar = "Comprueba que MySQL esté iniciado y abre iniciar-tunelab.cmd para arrancar la API y la web. El acceso se habilitará automáticamente cuando estén listas.";
 export const COMPROBANDO_SERVIDOR = {
   estado: "comprobando",
   titulo: "Comprobando disponibilidad…",

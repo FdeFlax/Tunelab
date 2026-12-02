@@ -5,10 +5,9 @@ import os
 from pathlib import Path
 import sys
 
-from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import OperationalError, SQLAlchemyError
 from sqlalchemy.pool import NullPool
@@ -26,12 +25,10 @@ def identidad_instalacion():
 
 
 def informacion_configuracion(configuracion):
-    url = make_url(configuracion.database_url)
     return {
         "estado": "ok", "protocolo": PROTOCOLO,
         "instalacion": identidad_instalacion(),
-        "motor": url.get_backend_name(), "host": url.host,
-        "puerto": url.port or 3306,
+        "motor": make_url(configuracion.database_url).get_backend_name(),
         "acceso_local": configuracion.entorno == "desarrollo"
         and configuracion.autenticacion_modo == "demo",
         "origen_local": "http://127.0.0.1:5173" in configuracion.cors_origins_lista,
@@ -44,11 +41,9 @@ def comprobar_base_datos(database_url):
     motor = create_engine(url, poolclass=NullPool,
                          connect_args=opciones if url.drivername == "mysql+pymysql" else {})
     try:
-        config = Config()
-        config.set_main_option("script_location", str(BACKEND / "alembic"))
-        esperadas = set(ScriptDirectory.from_config(config).get_heads())
+        esperadas = set(ScriptDirectory(str(BACKEND / "alembic")).get_heads())
         with motor.connect() as conexion:
-            conexion.execute(text("SELECT 1"))
+            # Alembic consulta la base de datos para obtener su revision actual.
             actuales = set(MigrationContext.configure(conexion).get_current_heads())
         actualizado = actuales == esperadas
         return {"estado": "ok", "esquema": "actualizado" if actualizado else "pendiente"}

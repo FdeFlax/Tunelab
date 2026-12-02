@@ -24,7 +24,7 @@ Sigue la [guía de instalación y configuración](docs/ARRANQUE_LOCAL.md), que i
 npm start
 ```
 
-También puedes abrir `iniciar-tunelab.cmd`. El lanzador comprueba MySQL, aplica las migraciones antes de iniciar una API nueva y abre la web en <http://127.0.0.1:5173/>. `npm run diagnostico` comprueba la instalación sin arrancar servicios. Los registros se guardan en `logs/`.
+MySQL debe estar iniciado por separado antes de ejecutar el comando. También puedes abrir `iniciar-tunelab.cmd`: el lanzador comprueba la conexión, aplica las migraciones antes de iniciar una API nueva y abre la web en <http://127.0.0.1:5173/>. `npm run diagnostico` comprueba la instalación sin arrancar servicios. Los registros se guardan en `logs/`.
 
 ## Estructura
 
