@@ -94,6 +94,16 @@ test('reposo y consignas inválidas no lanzan cálculos', async t => {
   assert.equal(vista.llamadas.filter(p => p.method === 'POST').length, 0);
 });
 
+test('el rechazo de geometría del servidor se muestra sin publicar un mapa', async t => {
+  const vista = await montar(t);
+  await React.act(async () => vista.leer().calcular()); await settle();
+  const mensaje = 'La malla tiene bordes abiertos o caras con orientación incoherente. Corrígela antes de calcular.';
+  await vista.terminar({ estado: 'error', mensaje });
+  assert.equal(vista.leer().aviso, mensaje);
+  assert.equal(vista.leer().campo, null);
+  assert.equal(vista.leer().activo, false);
+});
+
 test('cambiar de GLB cancela el trabajo anterior y no muestra su mapa', async t => {
   const vista=await montar(t);
   await React.act(async ()=>vista.leer().calcular()); await settle();

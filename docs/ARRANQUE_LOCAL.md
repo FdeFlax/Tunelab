@@ -163,7 +163,9 @@ Este arranque sigue siendo para desarrollo y demostración local: utiliza Vite. 
 
 El dominio configurado es de 100 × 70 × 70 cm, con celdas de 1 cm y 101 × 71 × 71 nodos. Las dimensiones son provisionales: el informe preliminar y el manual difieren (70 × 70 frente a 60 × 60 cm) y falta contrastarlas físicamente. Se representa la sección de ensayo, sin la contracción, el difusor, el ventilador ni soportes.
 
-El GLB se prepara con glTF Transform y Three.js en un Web Worker. Se utiliza su geometría estática, centrada y escalada, y se envían los triángulos al servidor. El lado mayor inicial es de 20 cm, ajustado si no cabe; puede cambiarse desde la interfaz. Trimesh comprueba el sólido y lo voxeliza. Las superficies abiertas, caras repetidas u orientaciones incoherentes se rechazan; no hay reparación automática ni comprobación completa de autointersecciones. Los detalles de tamaño próximo a una celda no quedan bien resueltos.
+El GLB se lee directamente con `GLTFLoader` de Three.js en un Web Worker. Un filtro registrado en el cargador conserva posiciones, índices y transformaciones, descartando materiales, texturas, cámaras y animaciones antes de cargarlos. No se genera un segundo GLB ni se solicitan recursos externos. Se mantienen los límites de 100 MB por archivo, 2 MB para su descripción, 20 MB de datos geométricos, 200.000 triángulos visibles y 512 nodos, además de las comprobaciones de rangos y jerarquía.
+
+La geometría estática se centra y escala antes de enviar sus triángulos al servidor. El lado mayor inicial es de 20 cm, ajustado si no cabe; puede cambiarse desde la interfaz. El navegador comprueba las dimensiones, pero permite previsualizar una malla abierta. Al solicitar el cálculo, Trimesh comprueba el cierre, las caras y su orientación antes de voxelizar o iniciar XLB. Si el sólido no es válido, el servidor devuelve un aviso y no genera mapas. No hay reparación automática ni comprobación completa de autointersecciones. Los detalles de tamaño próximo a una celda no quedan bien resueltos.
 
 XLB ejecuta D3Q27 con `SmagorinskyLESBGK`, coeficiente 0,17 y precisión FP32. La entrada es uniforme, la salida extrapolada, y las paredes y el objeto son inmóviles. El coeficiente no está calibrado para el túnel. Se realizan 6000 pasos con controles de fallo numérico cada 200 pasos; terminar no demuestra convergencia ni independencia de malla.
 
@@ -194,7 +196,7 @@ e = (HR/100) · f · 611,2 · exp(17,62 t/(243,12+t))  [Pa]
 - Coeficientes de Sutherland: [Cambridge, propiedades de fluidos](https://www-mdp.eng.cam.ac.uk/web/library/enginfo/aerothermal_dvd_only/aero/fprops/propsoffluids/node5.html).
 - Conversión entre unidades físicas y de red: [Musubi](https://geb.inf.tu-dresden.de/doxy/musubi/page/examples/tutorials/tut_06_initial.html) y [lbmpy](https://pycodegen.walberla.net/docs/lbmpy/1.4/notebooks/05_tutorial_nondimensionalization_and_scaling.html). Son referencias del escalado, no dependencias de Tunelab.
 - Motor: Ataei y Salehipour (2024), *XLB: A differentiable massively parallel lattice Boltzmann library in Python*, Computer Physics Communications, 300, 109187; [proyecto XLB](https://github.com/Autodesk/XLB).
-- Preparación geométrica: [especificación glTF 2.0](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html), [WebIO de glTF Transform](https://gltf-transform.dev/modules/core/classes/WebIO) y [voxelización de Trimesh](https://trimesh.org/trimesh.voxel.creation.html).
+- Preparación geométrica: [especificación glTF 2.0](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html), [GLTFLoader de Three.js](https://threejs.org/docs/pages/GLTFLoader.html) y [voxelización de Trimesh](https://trimesh.org/trimesh.voxel.creation.html).
 
 Estas referencias respaldan los métodos empleados; no validan por sí solas la configuración concreta del túnel. Los avisos de software se conservan en [licencias](licencias/README.md).
 
@@ -222,3 +224,9 @@ Set-Location ..
 ```
 
 Estas variables solo afectan a esa terminal; ciérrala al terminar y utiliza otra para el arranque diario con MySQL. No se modifica `backend/.env`. Las pruebas de base de datos usan SQLite temporal y no alteran los ensayos reales. No sustituyen una prueba de integración con MySQL ni un cálculo completo en GPU.
+
+La validación de sólidos se comprueba por separado con el entorno de Aerodinámica, desde la raíz. Estas pruebas utilizan Trimesh, sin ejecutar XLB ni acceder a MySQL:
+
+```powershell
+tmp/evaluacion-xlb/.venv/Scripts/python.exe -X utf8 -m unittest discover -s tests -p test_geometria_flujo3d.py -v
+```

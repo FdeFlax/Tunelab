@@ -55,8 +55,7 @@ export default function Laboratorio() {
       ajuste = geometriaAjustada(modelo.positions, tamano, [0, 0, 0]);
     }
     return { geometria: ajuste.geometry, posiciones: ajuste.geometry.attributes.position.array, medidas: ajuste.dimensions,
-      cerrado: modelo.basicClosed, nombre: modelo.nombre, tamano,
-      revision: Object.fromEntries(['open', 'nonManifold', 'inconsistent', 'degenerate', 'duplicate'].map(k => [k, modelo[k]])) };
+      nombre: modelo.nombre, tamano };
   }, [modelo, parametros, tamanoElegido, tamanoValido]);
   useEffect(() => () => objeto?.geometria.dispose(), [objeto]);
   const flujo = useFlujo(cargando ? null : objeto, consigna);
