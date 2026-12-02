@@ -18,32 +18,20 @@ export function resumirValores(valores = []) {
     desviacion: n > 1 ? Math.sqrt(m2 / (n - 1)) : null };
 }
 
-export function analizarEtapas(medicion) {
-  const continua = [2, 3].includes(medicion.programa?.version);
-  const soloEstables = medicion.programa?.version === 2;
-  return (medicion.programa?.etapas || []).map((etapa, indice) => {
-    const inicio = continua ? etapa.cambio_segundo : etapa.inicio_segundo;
-    const fin = etapa.fin_segundo;
-    const muestras = esNumero(inicio) ? (medicion.muestras || []).filter(m =>
-      (continua && indice > 0 ? m.segundo > inicio : m.segundo >= inicio) && (!esNumero(fin) || m.segundo <= fin)) : [];
-    const muestrasResumen = soloEstables ? muestras.filter(m => m.flujoEstable === true) : muestras;
-    return { ...etapa, indice, muestras, muestrasResumen,
-      registroSeg: soloEstables ? (etapa.tramos_estables || []).reduce((s, t) => s + (esNumero(t.fin) ? t.fin - t.inicio : 0), 0)
-        : esNumero(inicio) && esNumero(fin) ? Math.max(0, fin - inicio) : null,
-      velocidad: resumirValores(muestrasResumen.map(m => m.velMs)),
-      caudal: resumirValores(muestrasResumen.map(m => m.caudalM3s)),
-    };
-  });
+export function describirConsigna(medicion) {
+  const consignas = [...new Set((medicion.muestras || []).map(m => m.consignaObjetivoPct).filter(esNumero))];
+  if (consignas.length) return `${consignas.length > 1 ? "Varias: " : ""}${consignas.map(c => `${numeroInforme(c, 1)} %`).join(" / ")}`;
+  if (!esNumero(medicion.objPotPct)) return "No documentada";
+  // Sin duración prevista ni objetivos por muestra, solo consta una referencia general.
+  return `${medicion.duracionPrevistaSeg == null ? "Referencia: " : ""}${numeroInforme(medicion.objPotPct, 1)} %`;
 }
 
-export function crearTrazas(muestras = [], etapas = []) {
+export function crearTrazas(muestras = []) {
   return Object.fromEntries([
     ["velocidad", "velMs"], ["caudal", "caudalM3s"], ["temperatura", "tempC"],
     ["potencia", "potPct"], ["presion", "presionPa"],
   ].map(([nombre, campo]) => [nombre, muestras.map(m => ({
     segundo: m.segundo, valor: m[campo] ?? null,
-    ...(etapas.length && !("cambio_segundo" in etapas[0]) ? { segmento: etapas.findIndex(e => esNumero(e.inicio_segundo) && m.segundo >= e.inicio_segundo &&
-      (!esNumero(e.fin_segundo) || m.segundo <= e.fin_segundo)) } : {}),
   }))]));
 }
 
@@ -68,7 +56,7 @@ export function cambiosConsigna(muestras = []) {
     .map(m => ({ segundo: m.segundo, texto: `${numeroInforme(m.consignaObjetivoPct, 1)} %` }));
 }
 
-// Los cortes corresponden a ausencias, pausas o cambios de etapa; no se interpolan.
+// Los cortes corresponden a datos ausentes o pausas; no se interpolan.
 export function prepararSerie(datos = []) {
   const intervalos = datos.slice(1).map((p, i) => p.segundo - datos[i].segundo)
     .filter(d => esNumero(d) && d > 0).sort((a, b) => a - b);
@@ -80,7 +68,7 @@ export function prepararSerie(datos = []) {
       if (actual.length) segmentos.push(actual);
       actual = []; anterior = null; continue;
     }
-    if (anterior && (punto.segmento !== anterior.segmento || punto.segundo < anterior.segundo ||
+    if (anterior && (punto.segundo < anterior.segundo ||
         punto.segundo - anterior.segundo > Math.max(intervalo * 3, 3))) {
       segmentos.push(actual); actual = [];
     }

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  analizarEtapas,
+  describirConsigna,
   crearTrazas,
   numeroInforme,
   tramosEstables,
@@ -12,37 +12,6 @@ import { Chart, LineController, LineElement, PointElement, LinearScale, Tooltip 
 import annotationPlugin from 'chartjs-plugin-annotation';
 Chart.register(LineController, LineElement, PointElement, LinearScale, Tooltip, annotationPlugin);
 const VACIO = [];
-
-const estados = {
-  pendiente: "No ejecutada",
-  estabilizando: "Estabilizando",
-  registrando: "En registro",
-  completada: "Completada",
-  parcial: "Parcial"
-};
-function AnalisisEtapas({
-  medicion,
-  etapas,
-}) {
-  if (!etapas.length) {
-    const antiguo = medicion.eventos?.some(e => /Etapa \d+\//.test(e.mensaje));
-    return antiguo ? <p className="analisis-nota">Desglose por etapas no disponible en esta medición.</p> : null;
-  }
-  return <section className="analisis-seccion" aria-label="Resultados por etapa">
-    <div className="analisis-cabecera">
-      <h4>{medicion.programa?.version === 2 ? "Tramos estables por etapa" : "Resultados por etapa"}</h4>
-    </div>
-    <div className="analisis-tabla" tabIndex={0} role="region" aria-label="Estadísticas por etapa"><table>
-      <thead><tr><th>Etapa</th><th>Consigna</th><th>Estado</th><th>{medicion.programa?.version === 2 ? "Tiempo estable / previsto" : "Duración / prevista"}</th><th>Muestras</th><th>Media (m/s)</th><th>Mín. (m/s)</th><th>Máx. (m/s)</th><th title="Desviación muestral; requiere al menos dos valores válidos">Desv. (m/s)</th></tr></thead>
-      <tbody>{etapas.map(e => <tr key={e.indice}>
-        <th scope="row">{e.indice + 1}</th><td>{e.consigna}%</td><td>{estados[e.estado] || "Sin documentar"}</td>
-        <td>{numeroInforme(e.registroSeg, 1)} / {e.duracion_segundos} s</td><td>{e.muestrasResumen.length}</td>
-        <td>{numeroInforme(e.velocidad.media)}</td><td>{numeroInforme(e.velocidad.minima)}</td>
-        <td>{numeroInforme(e.velocidad.maxima)}</td><td>{numeroInforme(e.velocidad.desviacion)}</td>
-      </tr>)}</tbody>
-    </table></div>
-  </section>;
-}
 
 const magnitudes = {
   velocidad: { titulo: "Velocidad del aire", unidad: "m/s" },
@@ -192,14 +161,12 @@ function ContenidoInforme({
   onCerrar,
   nombreEnsayo = "",
 }) {
-  const [etapaSeleccionada, setEtapaSeleccionada] = useState("");
   const [vista, setVista] = useState("grafica");
   const [magnitud, setMagnitud] = useState("velocidad");
   const variable = magnitudes[magnitud];
-  const etapas = useMemo(() => analizarEtapas(medicion), [medicion]);
-  const etapa = etapaSeleccionada === "" ? null : etapas[Number(etapaSeleccionada)];
-  const muestras = useMemo(() => etapa ? etapa.muestras : medicion.muestras || [], [etapa, medicion]);
-  const trazas = useMemo(() => crearTrazas(muestras, medicion.programa?.etapas), [muestras, medicion.programa]);
+  const muestras = medicion.muestras || VACIO;
+  const consigna = useMemo(() => describirConsigna(medicion), [medicion]);
+  const trazas = useMemo(() => crearTrazas(muestras), [muestras]);
   const tramos = useMemo(() => tramosEstables(muestras), [muestras]);
   const marcas = useMemo(() => cambiosConsigna(muestras), [muestras]);
 
@@ -226,11 +193,11 @@ function ContenidoInforme({
 
       <div className="analisis-resumen" tabIndex={0} role="region" aria-label="Resumen de la medición">
         <table>
-          <thead><tr><th scope="col">Ensayo asociado</th><th scope="col">Nombre de la medición</th><th scope="col">{etapas.length ? "Número de etapas" : "Consigna"}</th><th scope="col">Duración</th><th scope="col">Muestras</th></tr></thead>
+          <thead><tr><th scope="col">Ensayo asociado</th><th scope="col">Nombre de la medición</th><th scope="col">Consigna</th><th scope="col">Duración</th><th scope="col">Muestras</th></tr></thead>
           <tbody><tr>
             <td>{nombreEnsayo || "—"}</td>
             <td>{medicion.nombre || "—"}</td>
-            <td>{etapas.length || (medicion.objPotPct != null ? `${numeroInforme(medicion.objPotPct, 1)} %` : "—")}</td>
+            <td>{consigna}</td>
             <td>{medicion.duracion || medicion.duracionTexto || (medicion.durSeg !== undefined ? numeroInforme(medicion.durSeg, 1) + " s" : "—")}</td>
             <td>{medicion.muestras?.length || 0}</td>
           </tr></tbody>
@@ -238,28 +205,20 @@ function ContenidoInforme({
       </div>
       <div className="analisis-vistas" role="group" aria-label="Contenido del informe">
         <button type="button" aria-pressed={vista === "grafica"} onClick={() => setVista("grafica")}>Gráfica</button>
-        {etapas.length > 0 && <button type="button" aria-pressed={vista === "etapas"} onClick={() => setVista("etapas")}>Etapas</button>}
         <button type="button" aria-pressed={vista === "muestras"} onClick={() => setVista("muestras")}>Muestras</button>
       </div>
-      {vista !== "etapas" && <div className="analisis-filtros">
-        {vista === "grafica" && <label className="analisis-selector">Magnitud
+      {vista === "grafica" && <div className="analisis-filtros">
+        <label className="analisis-selector">Magnitud
           <select value={magnitud} onChange={e => setMagnitud(e.target.value)}>
             {Object.entries(magnitudes).map(([clave, v]) => <option key={clave} value={clave}>{v.titulo} ({v.unidad})</option>)}
           </select>
-        </label>}
-        {etapas.length > 1 && <label className="analisis-selector">Intervalo
-          <select value={etapaSeleccionada} onChange={e => setEtapaSeleccionada(e.target.value)}>
-            <option value="">Medición completa</option>
-            {etapas.map(e => <option key={e.indice} value={e.indice}>Etapa {e.indice + 1} · {numeroInforme(e.consigna, 1)}%</option>)}
-          </select>
-        </label>}
+        </label>
       </div>}
       {vista === "grafica" && <section className="analisis-seccion" aria-label="Evolución de la medición">
-        <GraficaMedicion key={`${magnitud}-${etapaSeleccionada}`} titulo={variable.titulo} color="var(--primary)" unidad={` ${variable.unidad}`}
+        <GraficaMedicion key={magnitud} titulo={variable.titulo} color="var(--primary)" unidad={` ${variable.unidad}`}
           datos={trazas[magnitud] || []} tramos={tramos} marcas={marcas} alto={280} yDesdeCero={magnitud !== "temperatura"} interactiva />
       </section>}
-      {vista === "etapas" && <AnalisisEtapas medicion={medicion} etapas={etapas} />}
-      {vista === "muestras" && <TablaMuestrasComun key={etapaSeleccionada} muestras={muestras} />}
+      {vista === "muestras" && <TablaMuestrasComun muestras={muestras} />}
 
     </section>
   );

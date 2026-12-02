@@ -63,6 +63,7 @@ function limitarTexto(texto, maximo) {
 
 const numeroEnRango = ({ min, max }) => z.number({ error: 'debe ser un número válido' })
   .min(min, 'está fuera de rango').max(max, 'está fuera de rango');
+const numeroOpcional = rango => numeroEnRango(rango).nullish().transform(v => v ?? null);
 const textoLimitado = (maximo, requerido = false) => z.preprocess(v => v == null ? '' : v,
   z.string({ error: 'debe ser texto' }).max(maximo, `supera ${maximo} caracteres`).trim().min(requerido ? 1 : 0, 'es obligatorio'));
 const instanteISO = z.preprocess(v => v === '' || v == null ? null : v,
@@ -75,16 +76,6 @@ function validar(esquema, valor, campo) {
   if (resultado.success) return resultado.data;
   const error = resultado.error.issues[0];
   throw new Error(`El campo ${[campo, ...error.path].join('.')} ${error.message}.`);
-}
-
-function validarTexto({ valor, campo, maximo, requerido = false }) {
-  return validar(textoLimitado(maximo, requerido), valor, campo);
-}
-function validarNumero({ valor, campo, rango }) {
-  return validar(numeroEnRango(rango), valor, campo);
-}
-function validarNumeroOpcional({ valor, campo, rango }) {
-  return valor == null ? null : validarNumero({ valor, campo, rango });
 }
 
 function obtenerValorTraza(traza, indice) {
@@ -105,55 +96,6 @@ function calcularResumenDesdeMuestras({ muestras }) {
     tecnicos: { frecuenciaMedia: media("frecHz"), corrienteMedia: media("corrA"), rpmMedia: media("rpm"),
       presionMediaPa: media("presionPa"), caudalMedioM3s: media("caudalM3s") },
   };
-}
-
-function validarInstante(valor, campo) {
-  return validar(instanteISO, valor, campo);
-}
-
-function validarPrograma(programa) {
-  if (programa == null) return null;
-  if (!esObjeto(programa) || ![1, 2, 3].includes(programa.version) || !Array.isArray(programa.etapas) || !programa.etapas.length || programa.etapas.length > 15) {
-    throw new Error("El programa de la medición no es válido.");
-  }
-  let finAnterior = -1;
-  const continua = programa.version >= 2;
-  const soloEstables = programa.version === 2;
-  const tiempo = (valor, campo) => validarNumeroOpcional({ valor, campo, rango: RANGOS_NUMERICOS.segundo });
-  const etapas = programa.etapas.map((e, i) => {
-    if (!esObjeto(e)) throw new Error("Etapa no válida.");
-    const inicio = validarNumeroOpcional({valor:e.inicio_segundo,campo:`etapa ${i+1}: inicio`,rango:RANGOS_NUMERICOS.segundo});
-    const fin = validarNumeroOpcional({valor:e.fin_segundo,campo:`etapa ${i+1}: fin`,rango:RANGOS_NUMERICOS.segundo});
-    const cambio = continua ? tiempo(e.cambio_segundo, "cambio de consigna") : inicio;
-    if ((fin != null && (cambio == null || fin < cambio)) || (cambio != null && cambio < finAnterior) ||
-        (inicio != null && (cambio == null || inicio < cambio || (fin != null && inicio > fin)))) throw new Error("Intervalos de etapas incoherentes.");
-    if (fin != null) finAnterior = fin;
-    if (!["pendiente", "estabilizando", "registrando", "completada", "parcial"].includes(e.estado)) throw new Error("Estado de etapa no válido.");
-    let tramos;
-    if (soloEstables) {
-      if (!Array.isArray(e.tramos_estables) || e.tramos_estables.length > 4000) throw new Error("Tramos estables no válidos.");
-      let anterior = cambio;
-      tramos = e.tramos_estables.map((t, j) => {
-        if (!esObjeto(t)) throw new Error("Tramo estable no válido.");
-        const a = tiempo(t.inicio, "inicio estable"), b = tiempo(t.fin, "fin estable");
-        if (a == null || anterior == null || a < anterior || (fin != null && (b == null || b > fin)) ||
-            (b != null && b < a) || (b == null && j < e.tramos_estables.length - 1)) throw new Error("Intervalos estables incoherentes.");
-        anterior = b;
-        return { inicio: a, fin: b };
-      });
-    }
-    return {consigna:validarNumero({valor:e.consigna,campo:"consigna",rango:{min:1,max:100}}),
-      duracion_segundos:validarNumero({valor:e.duracion_segundos,campo:"registro",rango:{min:1,max:3600}}),
-      inicio_segundo:inicio,fin_segundo:fin,estado:e.estado,
-      ...(continua ? { cambio_segundo: cambio } : {}),
-      ...(soloEstables ? { tramos_estables: tramos } : {})};
-  });
-  const criterio = programa.criterio_estabilidad;
-  return {version:programa.version,nombre:validarTexto({valor:programa.nombre,campo:"programa.nombre",maximo:40}),etapas,
-    ...(soloEstables && criterio ? { criterio_estabilidad: {
-      tolerancia_ms: validarNumero({valor:criterio.tolerancia_ms,campo:"tolerancia",rango:{min:0,max:60}}),
-      segundos: validarNumero({valor:criterio.segundos,campo:"espera estable",rango:RANGOS_NUMERICOS.segundo}),
-    }} : {})};
 }
 
 function conservarResumen(original, calculado) {
@@ -178,137 +120,57 @@ const esquemaEnsayo = z.object({
 const esquemaMuestra = z.object({
   segundo: numeroEnRango(RANGOS_NUMERICOS.segundo),
   ...Object.fromEntries(['velMs', 'tempC', 'potPct', 'frecHz', 'corrA', 'rpm', 'presionPa', 'caudalM3s']
-    .map(campo => [campo, numeroEnRango(RANGOS_NUMERICOS[campo]).nullish().transform(v => v ?? null)])),
+    .map(campo => [campo, numeroOpcional(RANGOS_NUMERICOS[campo])])),
   flujoEstable: z.boolean({ error: 'debe ser verdadero o falso' }).nullish().transform(v => v ?? null),
-  consignaObjetivoPct: numeroEnRango(RANGOS_NUMERICOS.potPct).nullish().transform(v => v ?? null),
+  consignaObjetivoPct: numeroOpcional(RANGOS_NUMERICOS.potPct),
   instante: instanteISO,
   fuente: z.preprocess(v => typeof v === 'string' ? limitarTexto(v, 30) : '', z.string()),
 });
 const esquemaMuestras = z.array(esquemaMuestra).min(1, 'no contiene muestras de medición')
   .max(LIMITE_MUESTRAS_MEDICION, `supera el límite de ${LIMITE_MUESTRAS_MEDICION} muestras`);
 
-function validarEnsayo(ensayo) { return validar(esquemaEnsayo, ensayo, 'ensayo'); }
-function validarMuestras(muestras) { return validar(esquemaMuestras, muestras, 'muestras'); }
+const esquemaEvento = z.preprocess(e => esObjeto(e) ? {
+  id: limitarTexto(e.id, LIMITES_TEXTO.nombreArchivo),
+  instante: e.instante || e.creado_en,
+  tipo: e.tipo || e.etiqueta,
+  hora: e.hora,
+  nivel: e.nivel || (e.tipo === 'error' ? 'critica' : 'info'),
+  etiqueta: e.etiqueta || e.tipo || 'Info',
+  mensaje: e.mensaje || 'Evento sin descripcion',
+} : e, z.object({
+  id: z.string(), instante: instanteISO,
+  tipo: textoLimitado(40), hora: textoLimitado(LIMITES_TEXTO.hora),
+  nivel: textoLimitado(LIMITES_TEXTO.eventoEtiqueta).transform(v => NIVELES_EVENTO_VALIDOS.has(v) ? v : 'info'),
+  etiqueta: textoLimitado(LIMITES_TEXTO.eventoEtiqueta),
+  mensaje: textoLimitado(LIMITES_TEXTO.eventoMensaje),
+}));
+const esquemaEventos = z.array(esquemaEvento, { error: 'deben estar en una lista' })
+  .max(LIMITE_EVENTOS_MEDICION, `supera el límite de ${LIMITE_EVENTOS_MEDICION} eventos`)
+  .nullish().transform(eventos => (eventos || []).map((e, i) => ({ ...e, id: e.id || `evento-${i + 1}` })));
 
-function validarEventos(eventos) {
-  if (eventos == null) {
-    return [];
-  }
+const esquemaMedicion = z.object({
+  id: z.preprocess(v => limitarTexto(v || 'medicion-importada', LIMITES_TEXTO.nombreArchivo), z.string()),
+  nombre: z.preprocess(v => v || 'Medicion importada', textoLimitado(LIMITES_TEXTO.nombreMedicion)),
+  fecha: textoLimitado(LIMITES_TEXTO.fecha),
+  hora: textoLimitado(LIMITES_TEXTO.hora),
+  durSeg: numeroEnRango(RANGOS_NUMERICOS.durSeg),
+  duracionPrevistaSeg: z.number().int().min(1).max(3600).nullish().transform(v => v ?? null),
+  estado: textoLimitado(30).transform(v => v || null),
+  fechaInicio: instanteISO, fechaFin: instanteISO,
+  calibracionVersion: numeroOpcional({ min: 1, max: 1000000 }),
+  potConsPct: numeroOpcional(RANGOS_NUMERICOS.potConsPct),
+  objetivos: z.preprocess(v => esObjeto(v) ? v : {}, z.object({
+    velocidadMs: numeroOpcional(RANGOS_NUMERICOS.objVelMs),
+    potPct: numeroOpcional(RANGOS_NUMERICOS.objPotPct),
+  })),
+}).transform(({ objetivos, ...medicion }) => ({
+  ...medicion, objVelMs: objetivos.velocidadMs, objPotPct: objetivos.potPct,
+}));
 
-  if (!Array.isArray(eventos)) {
-    throw new Error("Los eventos de la medicion deben estar en una lista.");
-  }
-
-  if (eventos.length > LIMITE_EVENTOS_MEDICION) {
-    throw new Error(`El archivo supera el limite de ${LIMITE_EVENTOS_MEDICION} eventos.`);
-  }
-
-  return eventos.map((evento, indice) => {
-    if (!esObjeto(evento)) {
-      throw new Error(`El evento ${indice + 1} no es valido.`);
-    }
-
-    const nivel = validarTexto({
-      valor: evento.nivel || (evento.tipo === "error" ? "critica" : "info"),
-      campo: `eventos[${indice}].nivel`,
-      maximo: LIMITES_TEXTO.eventoEtiqueta,
-    });
-
-    return {
-      id: limitarTexto(evento.id || `evento-${indice + 1}`, LIMITES_TEXTO.nombreArchivo),
-      instante: validarInstante(evento.instante || evento.creado_en, "evento.instante"),
-      tipo: validarTexto({valor:evento.tipo || evento.etiqueta,campo:"evento.tipo",maximo:40}),
-      hora: validarTexto({
-        valor: evento.hora,
-        campo: `eventos[${indice}].hora`,
-        maximo: LIMITES_TEXTO.hora,
-      }),
-      nivel: NIVELES_EVENTO_VALIDOS.has(nivel) ? nivel : "info",
-      etiqueta: validarTexto({
-        valor: evento.etiqueta || evento.tipo || "Info",
-        campo: `eventos[${indice}].etiqueta`,
-        maximo: LIMITES_TEXTO.eventoEtiqueta,
-      }),
-      mensaje: validarTexto({
-        valor: evento.mensaje || "Evento sin descripcion",
-        campo: `eventos[${indice}].mensaje`,
-        maximo: LIMITES_TEXTO.eventoMensaje,
-      }),
-    };
-  });
-}
-
-function validarMedicion(medicion, muestras) {
-  if (!esObjeto(medicion)) {
-    throw new Error("El archivo no incluye una medicion valida.");
-  }
-
-  const objetivos = esObjeto(medicion.objetivos) ? medicion.objetivos : {};
-  const objVelMs = validarNumeroOpcional({
-    valor: objetivos.velocidadMs,
-    campo: "medicion.objetivos.velocidadMs",
-    rango: RANGOS_NUMERICOS.objVelMs,
-  });
-  const objPotPct = validarNumeroOpcional({
-    valor: objetivos.potPct,
-    campo: "medicion.objetivos.potPct",
-    rango: RANGOS_NUMERICOS.objPotPct,
-  });
-  const durSeg = validarNumero({
-    valor: Number(medicion.durSeg ?? muestras.at(-1)?.segundo ?? 0),
-    campo: "medicion.durSeg",
-    rango: RANGOS_NUMERICOS.durSeg,
-  });
-  const potConsPct = validarNumeroOpcional({
-    valor: medicion.potConsPct,
-    campo: "medicion.potConsPct",
-    rango: RANGOS_NUMERICOS.potConsPct,
-  });
-
-  return {
-    id: limitarTexto(medicion.id || "medicion-importada", LIMITES_TEXTO.nombreArchivo),
-    nombre: validarTexto({
-      valor: medicion.nombre || "Medicion importada",
-      campo: "medicion.nombre",
-      maximo: LIMITES_TEXTO.nombreMedicion,
-    }),
-    fecha: validarTexto({
-      valor: medicion.fecha,
-      campo: "medicion.fecha",
-      maximo: LIMITES_TEXTO.fecha,
-    }),
-    hora: validarTexto({
-      valor: medicion.hora,
-      campo: "medicion.hora",
-      maximo: LIMITES_TEXTO.hora,
-    }),
-    durSeg,
-    duracionPrevistaSeg: validar(z.number().int().min(1).max(3600).nullish(), medicion.duracionPrevistaSeg, 'medicion.duracionPrevistaSeg') ?? null,
-    totalMuestras: muestras.length,
-    estado: validarTexto({valor:medicion.estado,campo:"medicion.estado",maximo:30}) || null,
-    fechaInicio: validarInstante(medicion.fechaInicio,"medicion.fechaInicio"),
-    fechaFin: validarInstante(medicion.fechaFin,"medicion.fechaFin"),
-    calibracionVersion: validarNumeroOpcional({valor:medicion.calibracionVersion,campo:"calibracionVersion",rango:{min:1,max:1000000}}),
-    programa: validarPrograma(medicion.programa),
-    potConsPct,
-    objVelMs,
-    objPotPct,
-  };
-}
-
-function validarDocumentoMedicionTunelab(documento) {
-  if (!esObjeto(documento)) {
-    throw new Error("El archivo no contiene un objeto JSON valido.");
-  }
-
-  if (documento.formato !== FORMATO_MEDICION_TUNELAB) {
-    throw new Error("El archivo no es una medicion Tunelab valida.");
-  }
-
-  if (!["1.0", "1.1", "1.2", VERSION_FORMATO_MEDICION].includes(documento.version)) {
-    throw new Error(`Version de archivo no compatible: ${documento.version || "desconocida"}.`);
-  }
-}
+const esquemaCabecera = z.object({
+  formato: z.literal(FORMATO_MEDICION_TUNELAB, { error: 'no es una medición Tunelab válida' }),
+  version: z.enum(['1.0', '1.1', '1.2', VERSION_FORMATO_MEDICION], { error: 'no es una versión compatible' }),
+}, { error: 'no contiene un objeto JSON válido' });
 
 export function crearMuestrasDesdeMedicion(medicion) {
   const velocidades = medicion?.trazas?.velocidad || [];
@@ -359,7 +221,6 @@ export function crearDocumentoMedicionTunelab({
       fechaInicio: medicion.fechaInicio ?? null,
       fechaFin: medicion.fechaFin ?? null,
       calibracionVersion: medicion.calibracionVersion ?? null,
-      programa: medicion.programa ?? null,
       durSeg: medicion.durSeg ?? 0,
       duracionPrevistaSeg: medicion.duracionPrevistaSeg ?? null,
       totalMuestras: medicion.totalMuestras || muestras.length,
@@ -446,17 +307,16 @@ export function descargarZipEnsayo({ ensayo, mediciones = [], fuenteTunel }) {
 }
 
 export function normalizarDocumentoMedicionTunelab(documento, nombreArchivo = "") {
-  validarDocumentoMedicionTunelab(documento);
+  validar(esquemaCabecera, documento, 'archivo');
 
-  const ensayo = validarEnsayo(documento.ensayo);
-  const muestras = validarMuestras(documento.muestras);
-  const medicionBase = validarMedicion(documento.medicion, muestras);
-  const eventos = validarEventos(documento.eventos);
-  const exportadoEn = validarTexto({
-    valor: documento.exportadoEn,
-    campo: "exportadoEn",
-    maximo: LIMITES_TEXTO.exportadoEn,
-  });
+  const ensayo = validar(esquemaEnsayo, documento.ensayo, 'ensayo');
+  const muestras = validar(esquemaMuestras, documento.muestras, 'muestras');
+  const medicionBase = validar(esquemaMedicion, esObjeto(documento.medicion) ? {
+    ...documento.medicion,
+    durSeg: Number(documento.medicion.durSeg ?? muestras.at(-1)?.segundo ?? 0),
+  } : documento.medicion, 'medicion');
+  const eventos = validar(esquemaEventos, documento.eventos, 'eventos');
+  const exportadoEn = validar(textoLimitado(LIMITES_TEXTO.exportadoEn), documento.exportadoEn, 'exportadoEn');
   const resumenCalculado = conservarResumen(documento.medicion.resumen, calcularResumenDesdeMuestras({
     muestras,
   }));
@@ -474,12 +334,13 @@ export function normalizarDocumentoMedicionTunelab(documento, nombreArchivo = ""
     ensayo,
     medicion: {
       ...medicionBase,
+      totalMuestras: muestras.length,
       fuente: fuenteTunel,
       velocidad: resumenCalculado.velocidad,
       temperatura: resumenCalculado.temperatura,
       potencia: resumenCalculado.potencia,
       tecnicos: resumenCalculado.tecnicos,
-      trazas: crearTrazas(muestras, medicionBase.programa?.etapas),
+      trazas: crearTrazas(muestras),
       eventos,
       muestras,
     },

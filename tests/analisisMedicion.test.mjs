@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  analizarEtapas,
+  describirConsigna,
   crearTrazas,
   prepararSerie,
   resumirValores,
@@ -13,18 +13,15 @@ import { crearDocumentoMedicionTunelab, normalizarDocumentoMedicionTunelab, leer
 import { crearMedicionDesdeApi, crearDetalleMedicionDocente, crearEnsayoDesdeApi } from "../src/servicios/mediciones/adaptarRegistros.js";
 import { fechaApi } from "../src/servicios/formato.js";
 
-const programa = { nombre: "Barrido", version: 1, etapas: [
-  {consigna: 25, duracion_segundos: 2, inicio_segundo: 0, fin_segundo: 2, estado: "completada"},
-  {consigna: 75, duracion_segundos: 3, inicio_segundo: 10, fin_segundo: 13, estado: "completada"},
-]};
 function captura(convertir = crearMedicionDesdeApi) {
-  return convertir({id: 7, nombre: "Barrido", estado: "finalizada", fuente: "real", calibracion_version: 3,
+  return convertir({id: 7, nombre: "Captura", estado: "finalizada", fuente: "real", calibracion_version: 3,
     fecha_inicio: "2026-09-30T08:00:00", fecha_fin: "2026-09-30T08:00:13", creado_en: "2026-09-30T08:00:00",
-    duracion_segundos: 13, programa}, [0, 1, 2, 10, 11, 12, 13].map((s, i) => ({
+    duracion_segundos: 13}, [0, 1, 2, 10, 11, 12, 13].map((s, i) => ({
       instante: `2026-09-30T08:00:${String(s).padStart(2,"0")}`, velocidad_ms: i < 3 ? 2.561 : 8.180,
       caudal_m3s: 1.25489, temperatura_c: 23.845, potencia_porcentaje: i < 3 ? 25 : 75,
+      consigna_objetivo: i < 3 ? 25 : 75,
       frecuencia_hz: 12.345, corriente_a: 1.789, rpm: 752.333, presion_pa: 3.90567,
-    })), [{id: 2, creado_en: "2026-09-30T08:00:10", tipo: "info", mensaje: "Etapa 2/2 iniciada"}]);
+    })), [{id: 2, creado_en: "2026-09-30T08:00:10", tipo: "info", mensaje: "Cambio de consigna"}]);
 }
 const ensayo = {id: "api-ensayo-1", apiId: 1, nombre: "Prueba"};
 
@@ -51,13 +48,13 @@ test("la exportación respeta fechas de archivos importados y no inventa las que
 });
 
 test("una medición simple conserva consigna, duración prevista y muestras al exportar", () => {
-  const medicion = { ...captura(), programa: null, duracionPrevistaSeg: 20, objPotPct: 25 };
+  const medicion = { ...captura(), duracionPrevistaSeg: 20, objPotPct: 25 };
+  medicion.muestras = medicion.muestras.map(m => ({ ...m, consignaObjetivoPct: 25 }));
   const doc = crearDocumentoMedicionTunelab({ ensayo, medicion });
   const recuperada = normalizarDocumentoMedicionTunelab(JSON.parse(JSON.stringify(doc))).medicion;
   assert.equal(recuperada.duracionPrevistaSeg, 20);
   assert.equal(recuperada.objPotPct, 25);
-  assert.equal(recuperada.programa, null);
-  assert.deepEqual(analizarEtapas(recuperada), []);
+  assert.equal(describirConsigna(recuperada), "25 %");
   assert.deepEqual(recuperada.muestras, medicion.muestras);
 });
 
@@ -77,101 +74,49 @@ test("exporta el ID del ensayo sin código y permite importar los archivos anter
 
 function capturaContinua() {
   const original = captura();
-  return {...original, programa: {nombre: "Barrido", version: 2,
-    criterio_estabilidad: {tolerancia_ms: 0.03, segundos: 4}, etapas: [
-      {consigna:25,duracion_segundos:2,cambio_segundo:0,inicio_segundo:3,fin_segundo:5,estado:"completada",tramos_estables:[{inicio:3,fin:5}]},
-      {consigna:75,duracion_segundos:2,cambio_segundo:5,inicio_segundo:8,fin_segundo:10,estado:"completada",tramos_estables:[{inicio:8,fin:10}]},
-    ]}, muestras: Array.from({length:11}, (_, segundo) => ({...original.muestras[0],segundo,
+  return {...original, muestras: Array.from({length:11}, (_, segundo) => ({...original.muestras[0],segundo,
       velMs: segundo <= 5 ? Math.min(segundo, 2) : Math.min(segundo, 8),
       flujoEstable: (segundo >= 3 && segundo <= 5) || segundo >= 8, consignaObjetivoPct: segundo <= 5 ? 25 : 75,
     }))};
 }
 
-function capturaTemporizada() {
+test("las mediciones se analizan completas, sin excluir transiciones ni duplicar muestras", () => {
+  for (const m of [captura(), capturaContinua()]) {
+    const trazas = crearTrazas(m.muestras);
+    const grafica = prepararGrafica({ nombre: 'Velocidad', datos: trazas.velocidad });
+    assert.equal(grafica.resumen.n, m.muestras.length);
+    assert.equal(grafica.resumen.media, resumirValores(m.muestras.map(x => x.velMs)).media);
+    assert.deepEqual(grafica.consultas.map(p => [p.x, p.y]), m.muestras.map(x => [x.segundo, x.velMs]));
+    assert.equal(describirConsigna(m), 'Varias: 25 % / 75 %');
+  }
+});
+
+test("la captura continua conserva las marcas de estabilidad y de cambios de consigna", () => {
   const m = capturaContinua();
-  return { ...m, programa: { nombre: "Barrido", version: 3, etapas: [
-    { consigna: 25, duracion_segundos: 5, cambio_segundo: 0, inicio_segundo: 0, fin_segundo: 5, estado: "completada" },
-    { consigna: 75, duracion_segundos: 5, cambio_segundo: 5, inicio_segundo: 5, fin_segundo: 10, estado: "completada" },
-  ] } };
-}
-
-test("las etapas temporizadas incluyen las transiciones y no duplican la muestra del cambio", () => {
-  const m = capturaTemporizada();
-  const etapas = analizarEtapas(m);
-  assert.deepEqual(etapas.map(e => e.registroSeg), [5, 5]);
-  assert.deepEqual(etapas.map(e => e.muestrasResumen.length), [6, 5]);
-  assert.equal(etapas[0].velocidad.media, 1.5);
-  assert.equal(etapas[1].velocidad.media, 7.4);
-  assert.equal(etapas[0].velocidad.minima, 0);
-  assert.deepEqual(etapas.flatMap(e => e.muestras), m.muestras);
-  assert.equal(prepararSerie(crearTrazas(m.muestras, m.programa.etapas).velocidad).length, 1);
-});
-
-test("el archivo conserva etapas temporizadas y resultados parciales sin exigir estabilidad", () => {
-  const m = capturaTemporizada();
-  m.programa.etapas[0].estado = "parcial";
-  m.programa.etapas[0].fin_segundo = 1;
-  m.programa.etapas[1] = { ...m.programa.etapas[1], estado: "pendiente", cambio_segundo: null, inicio_segundo: null, fin_segundo: null };
-  m.muestras = m.muestras.slice(0, 2);
-  const doc = crearDocumentoMedicionTunelab({ ensayo, medicion: m });
-  const recuperada = normalizarDocumentoMedicionTunelab(JSON.parse(JSON.stringify(doc))).medicion;
-  assert.deepEqual(recuperada.programa, m.programa);
-  assert.deepEqual(recuperada.muestras, m.muestras);
-  const etapas = analizarEtapas(recuperada);
-  assert.equal(etapas[0].registroSeg, 1);
-  assert.equal(etapas[0].velocidad.media, 0.5);
-  assert.equal(etapas[1].muestras.length, 0);
-  assert.equal(etapas[1].velocidad.media, null);
-});
-
-test("la captura continua dibuja transiciones y calcula medias solo con muestras estables", () => {
-  const m = capturaContinua(), etapas = analizarEtapas(m);
-  assert.deepEqual(etapas.map(e => e.muestras.length), [6, 5]);
-  assert.deepEqual(etapas.map(e => e.muestrasResumen.length), [3, 3]);
-  assert.deepEqual(etapas.map(e => e.velocidad.media), [2, 8]);
-  assert.deepEqual(etapas.map(e => e.registroSeg), [2, 2]);
-  assert.equal(prepararSerie(crearTrazas(m.muestras, m.programa.etapas).velocidad).length, 1);
+  assert.equal(prepararSerie(crearTrazas(m.muestras).velocidad).length, 1);
   assert.deepEqual(tramosEstables(m.muestras), [{inicio:3,fin:5},{inicio:8,fin:10}]);
   assert.deepEqual(cambiosConsigna(m.muestras), [{segundo:0,texto:"25 %"},{segundo:6,texto:"75 %"}]);
 });
 
-test("la primera muestra estable cuenta aunque el programador marque el tramo unos milisegundos después", () => {
+test("parar antes de estabilizar conserva todas las muestras y sus estadísticas generales", () => {
   const m = capturaContinua();
-  m.programa.etapas[0].tramos_estables[0].inicio = 3.005;
-  m.programa.etapas[0].inicio_segundo = 3.005;
-  assert.equal(analizarEtapas(m)[0].muestrasResumen.length, 3);
-});
-
-test("la exportación conserva transiciones, criterio y tramos sin alterar los archivos antiguos", () => {
-  const original = capturaContinua();
-  const doc = crearDocumentoMedicionTunelab({ensayo,medicion:original});
-  const recuperada = normalizarDocumentoMedicionTunelab(JSON.parse(JSON.stringify(doc))).medicion;
-  assert.deepEqual(recuperada.programa, original.programa);
-  assert.deepEqual(recuperada.muestras, original.muestras);
-  doc.medicion.programa.etapas[1].tramos_estables[0].inicio = 4;
-  assert.throws(() => normalizarDocumentoMedicionTunelab(doc), /Intervalos/);
-});
-
-test("parar antes de estabilizar conserva la transición sin inventar una media estable", () => {
-  const m = capturaContinua();
-  m.programa.etapas = [{...m.programa.etapas[0],estado:"parcial",inicio_segundo:null,fin_segundo:1,tramos_estables:[]}];
   m.muestras = m.muestras.slice(0,2);
   const doc = crearDocumentoMedicionTunelab({ensayo,medicion:m});
-  const e = analizarEtapas(normalizarDocumentoMedicionTunelab(doc).medicion)[0];
-  assert.equal(e.muestras.length, 2);
-  assert.equal(e.velocidad.media, null);
-  assert.equal(e.registroSeg, 0);
+  const recuperada = normalizarDocumentoMedicionTunelab(doc).medicion;
+  assert.deepEqual(recuperada.muestras, m.muestras);
+  assert.deepEqual(tramosEstables(recuperada.muestras), []);
+  assert.equal(prepararGrafica({ nombre: 'Parcial', datos: recuperada.trazas.velocidad }).resumen.media, 0.5);
   assert.deepEqual(tramosEstables([{segundo:0,velMs:1,flujoEstable:true},{segundo:1,velMs:1,flujoEstable:true},
     {segundo:20,velMs:1,flujoEstable:true},{segundo:21,velMs:1,flujoEstable:true}]), [{inicio:0,fin:1},{inicio:20,fin:21}]);
 });
 
-test("exportar e importar conserva muestras, origen, fechas, calibración y etapas también desde Docente", () => {
+test("exportar e importar conserva muestras, origen, fechas y calibración también desde Docente", () => {
   for (const convertir of [crearMedicionDesdeApi, crearDetalleMedicionDocente]) {
     const original = captura(convertir);
     const documento = crearDocumentoMedicionTunelab({ensayo, medicion: original, fuenteTunel: "mysql"});
     const recuperada = normalizarDocumentoMedicionTunelab(JSON.parse(JSON.stringify(documento))).medicion;
     assert.equal(documento.version, "1.3");
-    for (const campo of ["fuente", "estado", "fechaInicio", "fechaFin", "calibracionVersion", "programa", "durSeg", "trazas", "muestras", "tecnicos"]) {
+    for (const campo of ["fuente", "estado", "fechaInicio", "fechaFin", "calibracionVersion", "durSeg", "trazas", "muestras", "tecnicos"]) {
       assert.deepEqual(recuperada[campo], original[campo], campo);
     }
     assert.equal(recuperada.muestras[0].corrA, 1.789);
@@ -184,30 +129,21 @@ test("los archivos 1.0 siguen cargando sin atribuir a simulación un origen desc
   const documento = crearDocumentoMedicionTunelab({ensayo, medicion: captura()});
   documento.version = "1.0";
   documento.fuenteTunel = "mysql";
-  delete documento.medicion.programa;
   delete documento.medicion.calibracionVersion;
   documento.muestras.forEach(m => { delete m.caudalM3s; delete m.presionPa; });
   const m = normalizarDocumentoMedicionTunelab(documento).medicion;
   assert.equal(m.fuente, "desconocida");
-  assert.equal(m.programa, null);
   assert.equal(m.muestras[0].caudalM3s, null);
   assert.equal(m.muestras[0].presionPa, null);
 });
 
-test("las etapas separan registro, pausas y estados parciales sin inventar muestras", () => {
-  const medicion = captura();
-  const etapas = analizarEtapas(medicion);
-  assert.deepEqual(etapas.map(e => e.muestras.length), [3, 4]);
-  assert.deepEqual(etapas.map(e => e.registroSeg), [2, 3]);
-  assert.equal(etapas[0].velocidad.media, 2.561);
-  assert.equal(etapas[1].velocidad.media, 8.18);
-  assert.equal(etapas[1].velocidad.desviacion, 0);
-  const pendiente = analizarEtapas({...medicion, programa: {etapas: [{estado: "pendiente", inicio_segundo: null, fin_segundo: null}]}})[0];
-  assert.equal(pendiente.muestras.length, 0);
-  assert.equal(pendiente.velocidad.media, null);
-  const parcial = analizarEtapas({...medicion, programa: {etapas: [{estado: "parcial", inicio_segundo: 10, fin_segundo: 11}]}})[0];
-  assert.equal(parcial.muestras.length, 2);
-  assert.equal(parcial.registroSeg, 1);
+test("la consigna del informe distingue objetivos múltiples, rampas y referencias antiguas", () => {
+  const m = { objPotPct: 25, duracionPrevistaSeg: 20,
+    muestras: [0, 10, 25].map(potPct => ({ potPct, consignaObjetivoPct: 25 })) };
+  assert.equal(describirConsigna(m), '25 %'); // La rampa aplicada no son tres consignas.
+  assert.equal(describirConsigna({ ...m, muestras: [{ consignaObjetivoPct: 25 }, { consignaObjetivoPct: 75 }] }), 'Varias: 25 % / 75 %');
+  assert.equal(describirConsigna({ objPotPct: 25 }), 'Referencia: 25 %');
+  assert.equal(describirConsigna({ muestras: [] }), 'No documentada');
 });
 
 test("la media y la desviación ignoran ausencias pero conservan ceros reales", () => {
@@ -217,7 +153,7 @@ test("la media y la desviación ignoran ausencias pero conservan ceros reales", 
 });
 
 test("Chart.js conserva los tiempos y separa los huecos de una medición", () => {
-  const datos = crearTrazas(captura().muestras, programa.etapas).velocidad;
+  const datos = crearTrazas(captura().muestras).velocidad;
   const grafica = prepararGrafica({nombre: 'a', datos});
   assert.equal(grafica.datasets.length, 2);
   assert.deepEqual(grafica.datasets[0].data[0], {x: 0, y: 2.561});
@@ -239,7 +175,6 @@ test("la consulta por teclado apunta a las mismas muestras originales enviadas a
 
 test("registros de 15 horas llegan completos a Chart.js, sin perder extremos ni muestras consultables", async () => {
   const documento = crearDocumentoMedicionTunelab({ensayo, medicion: captura()});
-  documento.medicion.programa = null;
   documento.medicion.durSeg = 54000;
   documento.muestras = Array.from({length: 54001}, (_, i) => ({segundo:i,velMs:i === 31000 ? 59 : i === 7000 ? 0 : 5,tempC:null,potPct:50}));
   const texto = JSON.stringify(documento);
@@ -251,11 +186,7 @@ test("registros de 15 horas llegan completos a Chart.js, sin perder extremos ni 
   assert.equal(grafica.consultas.at(-1).x, 54000);
 });
 
-test("valida intervalos malformados y tamaño del archivo", async () => {
-  const documento = crearDocumentoMedicionTunelab({ensayo, medicion: captura()});
-  const copia = structuredClone(documento);
-  copia.medicion.programa.etapas[1].inicio_segundo = 1;
-  assert.throws(() => normalizarDocumentoMedicionTunelab(copia), /Intervalos/);
+test("rechaza archivos demasiado grandes antes de leerlos", async () => {
   await assert.rejects(leerArchivoMedicionTunelab({size:33*1024*1024,text:()=>assert.fail("No debe leerlo")}), /grande/);
 });
 
@@ -277,4 +208,57 @@ test("el límite acumulado impide saturar el visor con varios archivos grandes",
   const archivos = [{medicion:{muestras:Array(100000)}}, {medicion:{muestras:Array(100000)}}];
   assert.doesNotThrow(() => comprobarCapacidadImportacion(archivos, 50000));
   assert.throws(() => comprobarCapacidadImportacion(archivos, 50001), /muestras importadas en total/);
+});
+
+test("Zod mantiene los límites y rechaza campos inválidos", () => {
+  const cambios = [
+    d => { d.formato = 'otro'; },
+    d => { d.version = '9.0'; },
+    d => { d.ensayo.nombre = ''; },
+    d => { d.medicion.nombre = 'a'.repeat(81); },
+    d => { d.medicion.objetivos.potPct = 101; },
+    d => { d.medicion.durSeg = 86401; },
+    d => { d.medicion.duracionPrevistaSeg = 1.5; },
+    d => { d.medicion.calibracionVersion = Infinity; },
+    d => { d.muestras[0].velMs = '2'; },
+    d => { d.muestras[0].velMs = NaN; },
+    d => { d.muestras[0].segundo = -1; },
+    d => { d.muestras = []; },
+    d => { d.muestras = Array(100001).fill(d.muestras[0]); },
+    d => { d.eventos = Array(501).fill(d.eventos[0]); },
+    d => { d.eventos[0].mensaje = 'a'.repeat(301); },
+  ];
+  for (const cambiar of cambios) {
+    const documento = structuredClone(crearDocumentoMedicionTunelab({ ensayo, medicion: captura() }));
+    cambiar(documento);
+    assert.throws(() => normalizarDocumentoMedicionTunelab(documento), Error, String(cambiar));
+  }
+});
+
+test("las cuatro versiones de archivo conservan las muestras y las fechas", () => {
+  for (const medicion of [captura(), capturaContinua()]) {
+    for (const version of ['1.0', '1.1', '1.2', '1.3']) {
+      const documento = { ...crearDocumentoMedicionTunelab({ ensayo, medicion }), version };
+      const copia = JSON.stringify(documento);
+      const recuperada = normalizarDocumentoMedicionTunelab(documento).medicion;
+      const reexportada = crearDocumentoMedicionTunelab({ ensayo, medicion: recuperada });
+      assert.deepEqual(reexportada.muestras, documento.muestras);
+      assert.equal(reexportada.medicion.fechaInicio, documento.medicion.fechaInicio);
+      assert.equal(reexportada.medicion.fechaFin, documento.medicion.fechaFin);
+      assert.equal(JSON.stringify(documento), copia);
+      assert.equal(describirConsigna(recuperada), 'Varias: 25 % / 75 %');
+    }
+  }
+});
+
+test("los campos ajenos al formato se ignoran al importar y no se vuelven a exportar", () => {
+  const documento = crearDocumentoMedicionTunelab({ ensayo, medicion: captura() });
+  documento.medicion.programa = { version: 2, etapas: 'dato obsoleto' };
+  const copia = JSON.stringify(documento);
+  const recuperada = normalizarDocumentoMedicionTunelab(documento).medicion;
+  const reexportada = crearDocumentoMedicionTunelab({ ensayo, medicion: recuperada });
+  assert.equal(Object.hasOwn(recuperada, 'programa'), false);
+  assert.equal(Object.hasOwn(reexportada.medicion, 'programa'), false);
+  assert.deepEqual(recuperada.muestras, documento.muestras);
+  assert.equal(JSON.stringify(documento), copia);
 });

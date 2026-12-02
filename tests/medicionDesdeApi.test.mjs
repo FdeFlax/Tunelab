@@ -9,6 +9,7 @@ import { calcularMedia } from "../src/servicios/formato.js";
 const medicion = Object.freeze({
   id: 7, nombre: "Captura", creado_en: "2026-09-11T10:05:00Z",
   velocidad_objetivo: 5, potencia_objetivo: 50, duracion_segundos: 30,
+  programa: { etapas: [] },
 });
 const muestras = Object.freeze([
   Object.freeze({velocidad_ms: 4, temperatura_c: 20, potencia_porcentaje: 40,
@@ -26,6 +27,7 @@ test("Registro conserva muestras técnicas, estadísticas y cinco trazas", () =>
   assert.equal(detalle.nombre, "Captura");
   assert.equal(detalle.durSeg, 30);
   assert.equal(detalle.totalMuestras, 2);
+  assert.equal(Object.hasOwn(detalle, 'programa'), false);
   assert.deepEqual(detalle.velocidad, {media: 5, maxima: 6, minima: 4, estabilidad: 2});
   assert.deepEqual(detalle.temperatura, {media: 21, maxima: 22, minima: 20});
   assert.deepEqual(detalle.potencia, {media: 50, maxima: 60, minima: 40});
@@ -44,6 +46,7 @@ test("Docente mantiene su identificador, sus campos y su representación de even
   const docente = crearDetalleMedicionDocente(medicion, muestras, eventos);
   assert.equal(docente.id, 7);
   assert.equal(Object.hasOwn(docente, "hora"), false);
+  assert.equal(Object.hasOwn(docente, 'programa'), false);
   assert.deepEqual(docente.velocidad, registro.velocidad);
   assert.deepEqual(docente.trazas, registro.trazas);
   assert.deepEqual(docente.tecnicos, registro.tecnicos);

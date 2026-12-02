@@ -65,7 +65,6 @@ function convertirMedicion(medicion, muestrasApi, eventosApi, docente) {
     calibracionVersion: medicion.calibracion_version ?? null,
     fechaInicio: medicion.fecha_inicio ?? null,
     fechaFin: medicion.fecha_fin ?? null,
-    programa: medicion.programa ?? null,
     fecha: docente ? formatearFechaHora(medicion.creado_en) : formatearFecha(medicion.creado_en),
     ...(docente ? {} : { hora: formatearHora(medicion.creado_en) }),
     durSeg: medicion.duracion_segundos ?? muestras.length,
@@ -86,7 +85,7 @@ function convertirMedicion(medicion, muestrasApi, eventosApi, docente) {
       corrienteMedia: mediaTecnica("corrA"),
       rpmMedia: mediaTecnica("rpm", 0),
     },
-    trazas: crearTrazas(muestras, medicion.programa?.etapas),
+    trazas: crearTrazas(muestras),
     eventos: eventosApi.map((evento) => ({
       id: evento.id,
       mensaje: evento.mensaje,

@@ -12,6 +12,8 @@ Utiliza React y Vite en el frontend, FastAPI en el backend y MySQL para guardar 
 - Importar un GLB, ajustar su tamaño y la consigna, y consultar tres cortes del flujo calculado.
 - Supervisar ensayos y ocupación del simulador desde la vista docente.
 
+Los informes muestran las muestras y estadísticas de la medición completa. La configuración antigua por etapas ya no se interpreta ni se incluye al exportar. Si las muestras registran varias consignas, el informe lo indica. Los intervalos sin datos siguen apareciendo separados en las gráficas.
+
 ## Instalación y arranque
 
 El arranque local está preparado para Windows. Requiere Node.js compatible con Vite (`^20.19.0` o `>=22.12.0`), Python 3.13 y MySQL con una base de datos configurada. Aerodinámica necesita además su entorno Python y una GPU NVIDIA compatible en el equipo que ejecuta el cálculo.
