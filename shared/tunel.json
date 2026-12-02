@@ -41,7 +41,6 @@
     "temperaturaC": 20,
     "presionAtmosfericaPa": 101325,
     "constanteGasAireJKgK": 287.05,
-    "viscosidadDinamicaPaS": 1.81e-05,
     "usarDensidadConstante": false,
     "densidadReferenciaKgM3": 1.204
   },
@@ -50,10 +49,6 @@
     "visualizacion": {
       "decimalesCaudal": 3
     }
-  },
-  "modelo": {
-    "toleranciaVelocidadDetenidoMs": 0.02,
-    "toleranciaConsignaDetenidoPct": 0.1
   },
   "calibracion": {
     "version": 2,
@@ -89,12 +84,6 @@
   },
   "simulador": {
     "consignaInicialPct": 10,
-    "consignasRapidasPct": [
-      10,
-      25,
-      50,
-      100
-    ],
     "temperaturaInicialC": 21.2,
     "aumentoTemperaturaPorPct": 0.035,
     "rampaPctPorSegundo": 20,

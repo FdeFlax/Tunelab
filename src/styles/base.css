@@ -129,7 +129,7 @@ select {
   display: grid;
 }
 
-:is(.ens2panel h3, .reg2panel h3, .dash2seccioncabecera h2, .dash2seccioncabecera h3, .dash2paneleventoscabecera h4) {
+:is(.ens2panel h3, .reg2panel h3, .dash2seccioncabecera h2, .dash2seccioncabecera h3) {
   margin: 0;
 }
 
@@ -143,7 +143,7 @@ select {
 }
 
 @media (width<=820px) {
-  :is(.ens2panelcabecera, .reg2panelcabecera, .dash2seccioncabecera, .dash2paneleventoscabecera) {
+  :is(.ens2panelcabecera, .reg2panelcabecera, .dash2seccioncabecera) {
     flex-direction: column;
     align-items: stretch;
   }
@@ -213,7 +213,7 @@ body,
   background: 0 0;
 }
 
-:is(.dash2seccioncabecera h2, .dash2seccioncabecera h3, .dash2paneleventoscabecera h4, .dash2panelprincipal h2, .ens2panel h3, .reg2panel h3, .docpanelcabecera h3, .dochistorialcabecera h3, .insppuntoscabecera h3, .inspactivotitulo) {
+:is(.dash2seccioncabecera h2, .dash2seccioncabecera h3, .dash2panelprincipal h2, .ens2panel h3, .reg2panel h3, .docpanelcabecera h3, .insppuntoscabecera h3, .inspactivotitulo) {
   font-weight: 700;
 }
 
@@ -222,13 +222,13 @@ body,
   font-size: 11px;
 }
 
-:is(.cont2panelcabecera, .ens2panelcabecera, .reg2panelcabecera, .docpanelcabecera, .dochistorialcabecera, .dash2seccioncabecera, .dash2paneleventoscabecera, .inspactivocabecera, .insppuntoscabecera) {
+:is(.cont2panelcabecera, .ens2panelcabecera, .reg2panelcabecera, .docpanelcabecera, .dash2seccioncabecera, .inspactivocabecera, .insppuntoscabecera) {
   border-bottom: 0;
   gap: 16px;
   padding-bottom: 0;
 }
 
-:is(.page--ensayo2 .ens2panelcabecera, .page--registro2 .reg2panelcabecera, .page--docente .docpanelcabecera, .page--docente .dochistorialcabecera) {
+:is(.page--ensayo2 .ens2panelcabecera, .page--registro2 .reg2panelcabecera, .page--docente .docpanelcabecera) {
   border-bottom: 0;
   justify-content: space-between;
   align-items: flex-start;
@@ -242,7 +242,7 @@ body,
   display: grid;
 }
 
-.app-shell .page :is(.dash2card, .cont2panel, .ens2panel, .reg2panel, .docpanel, .docinforme, .dochistorial, .inspactivo, .insppuntos) {
+.app-shell .page :is(.dash2card, .cont2panel, .ens2panel, .reg2panel, .docpanel, .docinforme, .inspactivo, .insppuntos) {
   gap: var(--seccion-gap);
   min-width: 0;
   padding: var(--tarjeta-espacio);
@@ -269,7 +269,7 @@ body,
   background: var(--claro-fondo);
 }
 
-.app-shell .page :is(.cont2panel h3, .cont2modal h3, .ens2panel h3, .reg2panel h3, .docpanelcabecera h3, .dochistorialcabecera h3, .dash2seccioncabecera h2, .dash2seccioncabecera h3, .inspactivotitulo, .insppuntoscabecera h3) {
+.app-shell .page :is(.cont2panel h3, .cont2modal h3, .ens2panel h3, .reg2panel h3, .docpanelcabecera h3, .dash2seccioncabecera h2, .dash2seccioncabecera h3, .inspactivotitulo, .insppuntoscabecera h3) {
   font-size: var(--titulo-panel);
   letter-spacing: -.02em;
   margin: 0;

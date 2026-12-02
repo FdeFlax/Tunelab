@@ -1,5 +1,7 @@
 import { QueryClient } from '@tanstack/react-query';
 export const consultasApi = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 0 }, mutations: { retry: false } } });
+// Cambia incluso al salir y volver a entrar con el mismo usuario.
+export let versionSesionApi = 0;
 
 export const API_URL = import.meta.env.VITE_API_URL || "http://127.0.0.1:8010/api";
 const CLAVE_IDENTIDAD_API = "tunelab_identidad_api";
@@ -7,7 +9,6 @@ const CLAVE_IDENTIDAD_API = "tunelab_identidad_api";
 function guardarIdentidadApi(identidad) {
   const datos = JSON.stringify(identidad);
   window.sessionStorage.setItem(CLAVE_IDENTIDAD_API, datos);
-  window.localStorage.removeItem(CLAVE_IDENTIDAD_API);
 }
 
 function cargarIdentidadApi() {
@@ -37,7 +38,11 @@ export function configurarIdentidadApi(usuarioActual = {}) {
     rol: usuarioActual.rol || "alumno",
   };
 
-  if (leerIdentidadApi()?.identificador !== identidad.identificador) consultasApi.clear();
+  const anterior = leerIdentidadApi();
+  if (anterior?.identificador !== identidad.identificador || anterior?.rol !== identidad.rol) {
+    versionSesionApi++;
+    consultasApi.removeQueries();
+  }
   guardarIdentidadApi(identidad);
 }
 
@@ -105,7 +110,8 @@ export function leerIdentidadApi() {
 }
 
 export function borrarIdentidadApi() {
-  consultasApi.clear();
-  window.localStorage.removeItem(CLAVE_IDENTIDAD_API);
+  versionSesionApi++;
+  // Las órdenes pendientes deben terminar o rechazar la sesión; no borrar su cola.
+  consultasApi.removeQueries();
   window.sessionStorage.removeItem(CLAVE_IDENTIDAD_API);
 }

@@ -163,7 +163,7 @@ def ejecutar_simulacion(motor, id_objeto, puntos_solidos, velocidad_entrada, ini
         if not flujo_valido:
             print(
                 f"XLB paso {fin_bloque}: densidad=[{densidad_min}, {densidad_max}], "
-                f"rapidez maxima={rapidez_max}, viscosidad de red={VISCOSIDAD}",
+                f"rapidez maxima={rapidez_max}, viscosidad de red={viscosidad}",
                 file=sys.stderr, flush=True,
             )
             raise ValueError(

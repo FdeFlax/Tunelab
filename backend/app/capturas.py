@@ -11,7 +11,7 @@ from app.control_tunel import CALIBRACION
 from app.configuracion_tunel import TUNEL
 from app.datos_api import MedicionRespuesta, MuestraRespuesta
 from app.ensayos import exigir_nombre_medicion_disponible
-from app.tablas import Ensayo, EstadoMedicion, EventoMedicion, Medicion, MuestraMedicion, UsoTunel
+from app.tablas import Ensayo, EstadoMedicion, Medicion, MuestraMedicion, UsoTunel
 
 logger = logging.getLogger(__name__)
 
@@ -33,11 +33,6 @@ class CapturadorTunel:
         if not uso or not uso.conectado or uso.usuario_id != usuario_id:
             raise HTTPException(409, "Conecta el tunel con tu usuario antes de operar.")
         return uso
-
-    @staticmethod
-    def evento(sesion, medicion, mensaje, tipo="info"):
-        sesion.add(EventoMedicion(medicion_id=medicion.id, ensayo_id=medicion.ensayo_id,
-                                 tipo=tipo, mensaje=mensaje))
 
     @staticmethod
     def cerrar_registro(sesion, medicion, estado=EstadoMedicion.finalizada):
@@ -67,7 +62,6 @@ class CapturadorTunel:
                 Medicion.captura_clave.is_not(None), Medicion.estado == EstadoMedicion.en_curso
             )):
                 self.cerrar_registro(sesion, medicion, EstadoMedicion.error)
-                self.evento(sesion, medicion, "Captura interrumpida por reinicio del servidor; muestras conservadas.", "error")
             uso = sesion.get(UsoTunel, 1)
             if uso:
                 uso.conectado, uso.usuario_id, uso.conectado_en = False, None, None
@@ -102,7 +96,6 @@ class CapturadorTunel:
                         medicion = sesion.get(Medicion, self.error_pendiente)
                         if medicion and medicion.estado == EstadoMedicion.en_curso:
                             self.cerrar_registro(sesion, medicion, EstadoMedicion.error)
-                            self.evento(sesion, medicion, "Captura interrumpida por fallo de almacenamiento; muestras confirmadas conservadas.", "error")
                     self.error_pendiente = None
                 if self.activa_id is None:
                     return
@@ -210,8 +203,6 @@ class CapturadorTunel:
                     muestra = self.controlador.leer_muestra()
                     muestra.pop("fuente", None)
                     sesion.add(MuestraMedicion(medicion_id=identificador, **muestra))
-                    self.evento(sesion, medicion,
-                        f"Medición iniciada: {datos.consigna:g}%, duración de {datos.duracion_segundos} s.")
             except Exception:
                 if arrancando:
                     self.controlador.apagar()
@@ -237,8 +228,6 @@ class CapturadorTunel:
                             raise HTTPException(409, "La captura no esta activa en este servidor")
                         self.controlador.apagar()
                         self.cerrar_registro(sesion, medicion, estado_final)
-                        mensaje = "Medición completada." if estado_final == EstadoMedicion.finalizada else "Medición detenida; muestras parciales conservadas."
-                        self.evento(sesion, medicion, mensaje)
                 if self.activa_id == medicion_id:
                     self.activa_id = None
             except HTTPException:

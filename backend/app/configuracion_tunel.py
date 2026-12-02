@@ -56,14 +56,12 @@ def validar_configuracion(c, incluir_aerodinamica=False):
     for eje in ('longitudM', 'altoM', 'anchoM'):
         positivo(f'geometria.difusor.envolvente.{eje}')
     numero('ambiente.temperaturaC', -273.149)
-    for key in ('presionAtmosfericaPa', 'constanteGasAireJKgK', 'viscosidadDinamicaPaS', 'densidadReferenciaKgM3'):
+    for key in ('presionAtmosfericaPa', 'constanteGasAireJKgK', 'densidadReferenciaKgM3'):
         positivo(f'ambiente.{key}')
     if type(valor('ambiente.usarDensidadConstante')) is not bool:
         raise ValueError('shared/tunel.json: usarDensidadConstante debe ser true o false.')
     numero('sensor.visualizacion.decimalesCaudal', 0, 10, entero=True)
     numero('sensor.intervaloCapturaSegundos', 0.1, 10)
-    for key in ('toleranciaVelocidadDetenidoMs', 'toleranciaConsignaDetenidoPct'):
-        numero(f'modelo.{key}')
     numero('calibracion.version', 1, entero=True)
     positivo('calibracion.toleranciaEstabilidadMs')
     positivo('calibracion.segundosEstabilidadRequeridos')
@@ -81,13 +79,6 @@ def validar_configuracion(c, incluir_aerodinamica=False):
             raise ValueError('shared/tunel.json: ordena las consignas de menor a mayor, sin repetirlas.')
     numero('simulador.temperaturaInicialC', -273.149)
     numero('simulador.consignaInicialPct', 0, 100)
-    rapidas = valor('simulador.consignasRapidasPct')
-    if not isinstance(rapidas, list) or not 1 <= len(rapidas) <= 8:
-        raise ValueError('shared/tunel.json: revisa simulador.consignasRapidasPct.')
-    for i in range(len(rapidas)):
-        numero(f'simulador.consignasRapidasPct.{i}', 0, 100)
-    if len(set(rapidas)) != len(rapidas):
-        raise ValueError('shared/tunel.json: no repitas consignas rapidas.')
     numero('simulador.aumentoTemperaturaPorPct')
     for key in ('rampaPctPorSegundo', 'frecuenciaMaximaHz', 'corrienteMaximaA', 'rpmMaximas'):
         positivo(f'simulador.{key}')

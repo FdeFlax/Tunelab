@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.configuracion import configuracion
 from app.datos_api import EnsayoCrear
-from app.tablas import Ensayo, EventoMedicion, Medicion, Usuario
+from app.tablas import Ensayo, Medicion, Usuario
 
 
 def exigir_nombre_medicion_disponible(sesion: Session, ensayo_id: int, nombre: str):
@@ -19,7 +19,6 @@ def exigir_nombre_medicion_disponible(sesion: Session, ensayo_id: int, nombre: s
 
 def crear_ensayo_guardado(datos: EnsayoCrear, sesion: Session, usuario: Usuario) -> Ensayo:
     usuario_id = usuario.id
-    identificador = usuario.identificador_uacloud
     try:
         # En MySQL serializa la comprobación del cupo de un mismo usuario.
         sesion.execute(select(Usuario.id).where(Usuario.id == usuario_id).with_for_update()).scalar_one()
@@ -29,12 +28,6 @@ def crear_ensayo_guardado(datos: EnsayoCrear, sesion: Session, usuario: Usuario)
 
         ensayo = Ensayo(**datos.model_dump(), usuario_id=usuario_id)
         sesion.add(ensayo)
-        sesion.flush()
-        sesion.add(EventoMedicion(
-            mensaje=f'Ensayo {ensayo.nombre} creado por {identificador}.',
-            tipo='info',
-            ensayo_id=ensayo.id,
-        ))
         sesion.commit()
     except Exception:
         sesion.rollback()

@@ -1,249 +1,121 @@
-import { crearEstadoTunelBase, limitarAlarmasPorCategoria } from "./estadoTunel";
-import { crearGestorEnsayos } from "./gestorEnsayos";
+import { crearEstadoTunelBase } from "./estadoTunel";
 import { calcularMagnitudesDerivadas } from "./fichaTunel";
 import { crearMedicionDesdeApi, instanteApiMs } from "../mediciones/adaptarRegistros";
-import { leerIdentidadApi } from "../api/clienteApi";
+import { versionSesionApi } from "../api/clienteApi";
+import { borrarMedicionApi } from "../api/registroApi";
 import { apagarTunelApi, leerMuestrasCapturaApi, verEstadoTunelApi, iniciarMedicionApi, detenerMedicionApi } from "../api/controlApi";
-function estadoInicial() {
+
+export function consultaTunel(cliente, clave) {
   return {
-    ...crearEstadoTunelBase(),
-    estadoTunel: "DESCONECTADO",
-    permiteCtrl: false,
-    bloqSeg: true,
-    capturaApi: null,
-    errorCaptura: null,
-    lecturasEnVivo: [],
-    conVariador: "Pendiente de servidor"
+    queryKey: clave,
+    networkMode: "always",
+    retry: false,
+    staleTime: 0,
+    queryFn: async ({ signal }) => {
+      const anterior = cliente.getQueryData(clave);
+      const datos = await verEstadoTunelApi(signal);
+      signal.throwIfAborted();
+      const captura = datos.captura;
+      let muestras = captura?.id === anterior?.captura?.id ? anterior?.muestras ?? [] : [];
+      // Recuperar todas las páginas pendientes, también al volver a abrir la web.
+      while (captura && muestras.length < datos.total_muestras) {
+        const pagina = await leerMuestrasCapturaApi(captura.id, muestras.at(-1)?.id || 0, signal);
+        signal.throwIfAborted();
+        if (!pagina.length) break;
+        muestras = [...muestras, ...pagina];
+      }
+
+      const instante = instanteApiMs(datos.actualizado_en);
+      const nuevaMarcha = !anterior?.encendido ||
+        datos.tiempo_funcionamiento_segundos < anterior.tiempo_funcionamiento_segundos;
+      let lecturasEnVivo = datos.encendido && !nuevaMarcha ? anterior.lecturasEnVivo : [];
+      if (datos.encendido && Number.isFinite(instante) && Number.isFinite(datos.velocidad_ms)) {
+        if (instante < (lecturasEnVivo.at(-1)?.instante ?? 0)) lecturasEnVivo = [];
+        if (instante !== lecturasEnVivo.at(-1)?.instante) {
+          lecturasEnVivo = [...lecturasEnVivo, {
+            instante, velMs: datos.velocidad_ms, flujoEstable: datos.flujo_estable,
+            consignaObjetivoPct: datos.potencia_objetivo,
+          }].slice(-300);
+        }
+      }
+      return { ...datos, muestras, lecturasEnVivo };
+    },
   };
 }
-export function crearTunelApi() {
-  let estado = estadoInicial();
-  let temporizador = null;
-  let sincronizando = null;
-  let generacion = 0;
-  let muestrasApi = [];
-  let ultimaRespuesta = null;
-  let colaOrdenes = Promise.resolve();
-  let ordenEnCurso = false;
-  const suscriptores = new Set();
-  const identidad = () => leerIdentidadApi()?.identificador;
-  function publicar(cambios) {
-    estado = {
-      ...estado,
-      ...cambios,
-      marcaAct: Date.now()
-    };
-    suscriptores.forEach(suscriptor => suscriptor());
-  }
-  function registrarEvento(mensaje, cambios = {}) {
-    const hora = new Date().toLocaleTimeString("es-ES");
-    publicar({
-      ...cambios,
-      alarmas: limitarAlarmasPorCategoria([{
-        id: `api-${Date.now()}`,
-        hora,
-        nivel: "info",
-        etiqueta: "API",
-        mensaje
-      }, ...estado.alarmas])
-    });
-  }
-  function datosCaptura() {
-    const captura = ultimaRespuesta?.captura;
-    if (!captura) {
-      return {
-        capturaApi: null,
-        medActiva: false,
-        muestrasMedicion: [],
-        resumenUltMed: null
-      };
-    }
-    const registro = crearMedicionDesdeApi(captura, muestrasApi);
-    const ensayo = estado.ensayos.find(e => e.apiId === captura.ensayo_id);
-    const activa = captura.estado === "en_curso";
-    const cambios = {
-      capturaApi: captura,
-      medActiva: activa,
-      medSeg: registro.durSeg,
-      muestrasMedicion: activa ? registro.muestras : [],
-      resumenUltMed: activa ? null : {
-        ...registro,
-        ensayoNombre: ensayo?.nombre || "",
-        horaFin: registro.hora
-      },
-    };
-    if (ensayo) {
-      cambios.ensayos = estado.ensayos.map(e => {
-        if (e.id !== ensayo.id) return e;
-        return { ...e, mediciones: [registro, ...e.mediciones.filter(m => m.id !== registro.id)] };
-      });
-      if (activa) cambios.ensayoActivoId = ensayo.id;
-    }
-    return cambios;
-  }
-  async function aplicarRespuesta(datos, version, usuario) {
-    // Una consulta anterior a una orden o a un cambio de sesión ya no es válida.
-    const vigente = () => generacion === version && identidad() === usuario;
-    const captura = datos.captura;
-    let muestras = captura?.id === ultimaRespuesta?.captura?.id ? muestrasApi : [];
-    while (captura && muestras.length < datos.total_muestras) {
-      const pagina = await leerMuestrasCapturaApi(captura.id, muestras.at(-1)?.id || 0);
-      if (!vigente()) return false;
-      if (!pagina.length) break;
-      muestras = [...muestras, ...pagina];
-    }
-    if (!vigente()) return false;
-    const anterior = ultimaRespuesta;
-    muestrasApi = muestras;
-    ultimaRespuesta = datos;
-    const magnitudes = calcularMagnitudesDerivadas({
-      velocidadMs: datos.velocidad_ms
-    });
-    const instante = instanteApiMs(datos.actualizado_en);
-    const nuevaMarcha = !anterior?.encendido ||
-      datos.tiempo_funcionamiento_segundos < anterior.tiempo_funcionamiento_segundos;
-    let lecturasEnVivo = datos.encendido && !nuevaMarcha ? estado.lecturasEnVivo : [];
-    if (datos.encendido && Number.isFinite(instante) && Number.isFinite(datos.velocidad_ms)) {
-      if (instante < (lecturasEnVivo.at(-1)?.instante ?? 0)) lecturasEnVivo = [];
-      if (instante !== lecturasEnVivo.at(-1)?.instante) lecturasEnVivo = [...lecturasEnVivo, {
-        instante, velMs: datos.velocidad_ms, flujoEstable: datos.flujo_estable,
-        consignaObjetivoPct: datos.potencia_objetivo,
-      }].slice(-300);
-    }
-    publicar({
-      lecturasEnVivo,
+
+export function estadoDesdeConsulta(consulta) {
+  const datos = consulta.data;
+  const estado = {
+    ...crearEstadoTunelBase(),
+    estadoTunel: "DESCONECTADO", conVariador: "Pendiente de servidor",
+    permiteCtrl: false, bloqSeg: true, capturaApi: null,
+    errorCaptura: null, lecturasEnVivo: [],
+  };
+  if (datos) {
+    const magnitudes = calcularMagnitudesDerivadas({ velocidadMs: datos.velocidad_ms });
+    const medicion = crearMedicionDesdeApi(datos.captura, datos.muestras);
+    const medActiva = datos.captura?.estado === "en_curso";
+    Object.assign(estado, {
+      marcaAct: consulta.dataUpdatedAt,
       estadoTunel: datos.encendido ? "RUNNING" : "READY",
-      permiteCtrl: true,
-      bloqSeg: false,
-      conVariador: "Servidor conectado",
-      objPotPct: datos.potencia_objetivo,
-      consignaObjetivoPct: datos.potencia_objetivo,
-      objVelMs: datos.velocidad_objetivo_ms,
-      potPct: datos.potencia_aplicada,
+      permiteCtrl: true, bloqSeg: false, conVariador: "Servidor conectado",
       consignaVariadorPct: datos.potencia_aplicada,
       tiempoSeg: datos.tiempo_funcionamiento_segundos ?? 0,
-      velMs: datos.velocidad_ms,
-      tempC: datos.temperatura_c,
-      frecHz: datos.frecuencia_hz,
-      corrA: datos.corriente_a,
-      rpm: datos.rpm,
-      presionPa: magnitudes.presionDinamicaPa,
-      caudalM3s: magnitudes.caudalM3s,
-      fuenteDatos: datos.fuente,
-      fuente: "Simulador del servidor",
-      flujoEstable: datos.flujo_estable,
-      errorCaptura: datos.error_captura || (captura?.estado === "error" ? "Captura interrumpida. Las muestras confirmadas se conservan en Registro." : null),
-      ...datosCaptura(),
+      velMs: datos.velocidad_ms, tempC: datos.temperatura_c,
+      frecHz: datos.frecuencia_hz, corrA: datos.corriente_a, rpm: datos.rpm,
+      presionPa: magnitudes.presionDinamicaPa, caudalM3s: magnitudes.caudalM3s,
+      fuente: "Simulador del servidor", flujoEstable: datos.flujo_estable,
+      lecturasEnVivo: datos.lecturasEnVivo,
+      errorCaptura: datos.error_captura || (datos.captura?.estado === "error"
+        ? "Captura interrumpida. Las muestras confirmadas se conservan en Registro." : null),
+      capturaApi: datos.captura, medActiva, medSeg: medicion?.durSeg ?? 0,
+      resumenUltMed: medActiva ? null : medicion,
     });
-    if (anterior?.captura?.estado === "en_curso" && (captura?.estado !== "en_curso" || captura?.id !== anterior.captura.id)) {
-      window.dispatchEvent(new CustomEvent("tunelab:registro-actualizado"));
-    }
-    return true;
   }
-  function sincronizar() {
-    if (sincronizando || ordenEnCurso || !identidad()) return sincronizando;
-    const version = generacion;
-    const usuario = identidad();
-    const tarea = (async () => {
-      try {
-        return await aplicarRespuesta(await verEstadoTunelApi(), version, usuario);
-      } catch {
-        if (version === generacion && usuario === identidad()) {
-          // La perdida de enlace no equivale a una parada confirmada.
-          publicar({
-            permiteCtrl: false,
-            bloqSeg: true,
-            errorCaptura: "Sin enlace con el servidor. Reconectando para recuperar la captura."
-          });
-        }
-        return false;
-      }
-    })();
-    sincronizando = tarea;
-    void tarea.finally(() => {
-      if (sincronizando === tarea) sincronizando = null;
-    });
-    return tarea;
+  if (consulta.isError) {
+    // Perder la conexión no confirma que la medición se haya detenido.
+    estado.permiteCtrl = false;
+    estado.bloqSeg = true;
+    estado.errorCaptura = "Sin enlace con el servidor. Reconectando para recuperar la captura.";
   }
-  function iniciar() {
-    if (temporizador || !identidad()) return;
-    void sincronizar();
-    temporizador = window.setInterval(sincronizar, 1000);
-  }
-  function detener() {
-    window.clearInterval(temporizador);
-    temporizador = null;
-    generacion++;
-    sincronizando = null;
-  }
-  function ordenar(accion) {
-    const usuario = identidad();
-    // Cada orden espera a la anterior, aunque aquella haya fallado.
-    const tarea = colaOrdenes.catch(() => {}).then(async () => {
-      if (!usuario || identidad() !== usuario) throw new Error("La sesion ha cambiado");
-      const version = ++generacion;
-      ordenEnCurso = true;
-      try {
-        const datos = await accion();
-        await aplicarRespuesta(datos, version, usuario);
-        return datos;
-      } finally {
-        ordenEnCurso = false;
-      }
-    });
-    colaOrdenes = tarea;
-    return tarea;
-  }
-  const gestorEnsayos = crearGestorEnsayos({
-    obtenerEstado: () => estado,
-    registrarEvento,
-  });
-  return {
-    modo: "api",
-    iniciar,
-    detener,
-    sincronizar,
-    reiniciar() {
-      detener();
-      muestrasApi = [];
-      ultimaRespuesta = null;
-      publicar(estadoInicial());
-    },
-    suscribirse(suscriptor) {
-      suscriptores.add(suscriptor);
-      iniciar();
-      return () => {
-        suscriptores.delete(suscriptor);
-        if (!suscriptores.size) detener();
-      };
-    },
-    obtenerEstado: () => estado,
-    crearEnsayo: gestorEnsayos.crearNuevoEnsayo,
-    cargarEnsayosPersistidos(ensayos) {
-      gestorEnsayos.cargarEnsayosPersistidos(ensayos);
-      publicar(datosCaptura());
-    },
-    activarEnsayo(id) {
-      if (!estado.medActiva) gestorEnsayos.activarEnsayo(id);
-    },
-    actualizarEnsayo: gestorEnsayos.actualizarEnsayo,
-    eliminarMedicion: gestorEnsayos.eliminarMedicion,
-    apagarTunel: () => ordenar(apagarTunelApi),
-    async iniciarMedicion(datos) {
-      const clave = `tunelab_inicio_medicion_${identidad()}_${datos.ensayo_id}`;
-      const solicitud = JSON.stringify(datos);
-      const pendiente = JSON.parse(window.sessionStorage.getItem(clave) || "null");
-      const intento = pendiente?.solicitud === solicitud ? pendiente.clave : crypto.randomUUID();
-      window.sessionStorage.setItem(clave, JSON.stringify({ solicitud, clave: intento }));
-      const respuesta = await ordenar(() => iniciarMedicionApi({ ...datos, clave: intento }));
-      window.sessionStorage.removeItem(clave);
-      return respuesta;
-    },
-    detenerMedicion() {
-      const captura = estado.capturaApi;
-      if (!captura || captura.estado !== "en_curso") return Promise.reject(new Error("No hay una medición que detener"));
-      return ordenar(() => detenerMedicionApi(captura.id));
-    },
-  };
+  return estado;
 }
-export default crearTunelApi();
+
+export async function ejecutarOrdenTunel(cliente, { accion, datos, clave, claveIntento }) {
+  const [, usuario, rol, sesion] = clave;
+  function comprobarSesion() {
+    if (!usuario || sesion !== versionSesionApi) throw new Error("La sesión ha cambiado");
+  }
+  comprobarSesion();
+  // Cancelar lecturas anteriores antes de modificar el túnel.
+  await cliente.cancelQueries({ queryKey: clave, exact: true });
+  comprobarSesion();
+  if (accion === "iniciar") await iniciarMedicionApi(datos);
+  else if (accion === "detener") await detenerMedicionApi(datos);
+  else if (accion === "apagar") await apagarTunelApi();
+  else if (accion === "borrar") await borrarMedicionApi(datos);
+  else throw new Error("Orden de túnel desconocida");
+  comprobarSesion();
+
+  if (accion === "borrar") {
+    const catalogo = { queryKey: ["catalogo-ensayos", usuario, rol] };
+    const detalle = { queryKey: ["detalle-medicion", usuario],
+      predicate: consulta => consulta.queryKey[3] === datos };
+    await cliente.cancelQueries(catalogo);
+    await cliente.cancelQueries(detalle);
+    comprobarSesion();
+    cliente.removeQueries(detalle);
+    // Un borrado confirmado no debe reaparecer aunque falle la siguiente consulta.
+    cliente.setQueryData(clave, actual => actual?.captura?.id === datos
+      ? { ...actual, captura: null, muestras: [], total_muestras: 0 } : actual);
+    await cliente.invalidateQueries(catalogo);
+    comprobarSesion();
+  }
+  const respuesta = await cliente.fetchQuery(consultaTunel(cliente, clave));
+  comprobarSesion();
+  if (claveIntento) {
+    const pendiente = JSON.parse(window.sessionStorage.getItem(claveIntento) || "null");
+    if (pendiente?.clave === datos.clave) window.sessionStorage.removeItem(claveIntento);
+  }
+  return respuesta;
+}

@@ -1,4 +1,5 @@
 import { Plug, Power } from "lucide-react";
+import { useMutation } from "@tanstack/react-query";
 import RegistroMedicion from "../components/control/RegistroMedicion";
 import {
   PanelEstadoSistemaControl,
@@ -17,6 +18,8 @@ import { formatearNumero } from "../servicios/formato";
 import { useTunel, useConexionTunel } from "../logicaPantallas/useTunel";
 import ComprobacionPrevia from "../components/control/ComprobacionPrevia";
 import useBorradorSincronizado from "../logicaPantallas/useBorradorSincronizado";
+import { useDetalleMedicion } from "../logicaPantallas/useEnsayos";
+import { leerIdentidadApi } from "../servicios/api/clienteApi";
 
 function construirMensajeTunelOcupado(conexion) {
   if (!conexion?.ocupado || conexion?.conectado) return "";
@@ -57,7 +60,23 @@ function PaginaControl() {
     : tieneConexion
       ? "conectado"
       : "sinconectar";
-  const medExport = ensayo?.mediciones?.[0] || null;
+  const ensayoInforme = tunel.ensayos.find(e => e.apiId === tunel.capturaApi?.ensayo_id);
+  const { cargarDetalle } = useDetalleMedicion(null, false);
+  const operacionInforme = useMutation({
+    mutationFn: async (operacion) => {
+      const captura = tunel.capturaApi;
+      if (!captura || !ensayoInforme) return;
+      if (operacion === "borrar") {
+        await acciones.eliminarMedicion(captura.id);
+      } else {
+        const usuario = leerIdentidadApi()?.identificador;
+        const medicion = await cargarDetalle(captura);
+        if (leerIdentidadApi()?.identificador === usuario) {
+          descargarArchivoMed({ ensayo: ensayoInforme, medicion });
+        }
+      }
+    },
+  });
 
   async function conectarTunel() {
     setConfirmacionEncendido(null);
@@ -81,20 +100,19 @@ function PaginaControl() {
   }
 
   function descargarUlt() {
-    if (!ensayo || !medExport) return;
-    descargarArchivoMed({ ensayo, medicion: medExport, estadoTunel: tunel });
+    if (!operacionInforme.isPending) operacionInforme.mutate("descargar");
   }
 
   function borrarUlt() {
-    if (!ensayo || !medExport) return;
+    if (!ensayoInforme || !resumen || operacionInforme.isPending) return;
 
     const confirmado = window.confirm(
-      `Vas a borrar la medicion "${medExport.nombre}" del ensayo activo. Esta accion no se puede deshacer.`
+      `Vas a borrar la medición "${resumen.nombre}" del ensayo "${ensayoInforme.nombre}". Esta acción no se puede deshacer.`
     );
 
     if (!confirmado) return;
 
-    acciones.eliminarMedicion?.(ensayo.id, medExport.id);
+    operacionInforme.mutate("borrar");
   }
 
   return (
@@ -123,7 +141,7 @@ function PaginaControl() {
             type="button"
             className="cont2boton cont2botonprimario"
             onClick={conectarTunel}
-            disabled={tieneConexion || conexion?.ocupado}
+            disabled={!conexion || tieneConexion || conexion.ocupado}
           >
             <Plug size={18} strokeWidth={2.4} aria-hidden="true" />
             Conectar
@@ -166,9 +184,11 @@ function PaginaControl() {
 
       <RecapMedicionControl
         resumenUlt={hayInformeMedicion ? resumen : null}
-        onDescargarMed={descargarUlt}
-        onBorrarMed={borrarUlt}
+        onDescargarMed={ensayoInforme ? descargarUlt : null}
+        onBorrarMed={ensayoInforme ? borrarUlt : null}
+        accionesPendientes={operacionInforme.isPending}
       />
+      {operacionInforme.isError && <p role="alert">No se ha podido completar la operación sobre la medición. Inténtalo de nuevo.</p>}
 
       {confirmacionEncendido && puedeOperar && <ComprobacionPrevia
         potencia={confirmacionEncendido.consigna} medicion

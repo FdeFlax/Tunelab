@@ -1,26 +1,30 @@
 import { isCancelledError, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { leerIdentidadApi } from '../servicios/api/clienteApi';
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import {
-  asegurarUsuarioApi,
+  claveCatalogoEnsayos,
   listarEnsayosApi,
-  listarMedicionesEnsayoApi,
   cargarMedicionApiCompleta,
 } from "../servicios/api/registroApi";
-import { crearEnsayoDesdeApi } from "../servicios/mediciones/adaptarRegistros";
+
+export function useEnsayosPersistidos(listarEnsayos = listarEnsayosApi, origen = "registro") {
+  return useQuery({
+    queryKey: [...claveCatalogoEnsayos(origen), "ensayos"],
+    queryFn: ({ signal }) => listarEnsayos(signal),
+    enabled: Boolean(leerIdentidadApi()?.identificador),
+    staleTime: 30000,
+    refetchOnWindowFocus: "always",
+  });
+}
 
 export function useCatalogoEnsayos({ listarEnsayos, listarMediciones, precargar = false, mensajeError }) {
   const cliente = useQueryClient();
   const { identificador: usuario, rol } = leerIdentidadApi() || {};
   const origen = precargar ? 'docente' : 'registro';
-  const clave = ['catalogo-ensayos', usuario, rol, origen];
+  const clave = claveCatalogoEnsayos(origen);
   const [seleccion, seleccionarEnsayo] = useState(null);
   const [medicionId, seleccionarMedicion] = useState(null);
-  const catalogo = useQuery({
-    queryKey: [...clave, 'ensayos'],
-    queryFn: ({ signal }) => listarEnsayos(signal),
-    enabled: Boolean(usuario),
-  });
+  const catalogo = useEnsayosPersistidos(listarEnsayos, origen);
   const ensayos = catalogo.data ?? [];
   const ensayo = ensayos.find(e => e.id === seleccion) || ensayos[0] || null;
 
@@ -36,6 +40,8 @@ export function useCatalogoEnsayos({ listarEnsayos, listarMediciones, precargar 
     queries: ensayosConsultados.map(e => ({
       queryKey: [...clave, 'mediciones', e.id],
       queryFn: ({ signal }) => listarMediciones(e.id, signal),
+      staleTime: 30000,
+      refetchOnWindowFocus: "always",
     })),
   });
   const porEnsayo = {};
@@ -49,20 +55,10 @@ export function useCatalogoEnsayos({ listarEnsayos, listarMediciones, precargar 
   const medicion = mediciones.find(m => m.id === medicionId) || null;
 
   const recargar = useCallback(async () => {
-    const filtro = { queryKey: ['catalogo-ensayos', usuario, rol, origen] };
+    const filtro = { queryKey: ['catalogo-ensayos', usuario, rol] };
     await cliente.cancelQueries(filtro);
     await cliente.invalidateQueries(filtro);
-  }, [cliente, usuario, rol, origen]);
-
-  useEffect(() => {
-    const refrescar = () => { if (!document.hidden) void recargar(); };
-    window.addEventListener("focus", refrescar);
-    window.addEventListener("tunelab:registro-actualizado", refrescar);
-    return () => {
-      window.removeEventListener("focus", refrescar);
-      window.removeEventListener("tunelab:registro-actualizado", refrescar);
-    };
-  }, [recargar]);
+  }, [cliente, usuario, rol]);
 
   function setEnsayoId(id) {
     seleccionarEnsayo(id);
@@ -125,33 +121,4 @@ export function useDetalleMedicion(medicionApiSeleccionada, usaApi = true, carga
     errorDetalle: usaApi && medicionApiSeleccionada && consulta.isError ? 'No se han podido cargar las muestras de esta medición.' : '',
     cargandoDetalle: consulta.isLoading,
   };
-}
-
-export function useEnsayosPersistidos(usuario, accionesTunel) {
-  useEffect(() => {
-    if (!usuario) return;
-    let cancelado = false;
-
-    async function cargar() {
-      try {
-        await asegurarUsuarioApi(usuario);
-        if (cancelado) return;
-        const ensayos = await listarEnsayosApi();
-        if (cancelado) return;
-
-        const guardados = await Promise.all(ensayos.map(async ensayo => {
-          const mediciones = await listarMedicionesEnsayoApi(ensayo.id);
-          if (cancelado) return null;
-          return crearEnsayoDesdeApi(ensayo, mediciones);
-        }));
-
-        if (!cancelado) accionesTunel.cargarEnsayosPersistidos?.(guardados);
-      } catch (error) {
-        if (!cancelado) console.warn('No se han podido recuperar los ensayos guardados.', error);
-      }
-    }
-
-    void cargar();
-    return () => { cancelado = true; };
-  }, [usuario, accionesTunel]);
 }

@@ -22,9 +22,6 @@ PASO_CM = FLUJO['pasoCm']
 SECCION_CM = FLUJO['seccionCm']
 ORIGEN_CM = FLUJO['origenCm']
 VELOCIDAD_RED_BASE = FLUJO['velocidadRedBase']
-AIRE = FLUJO['aire']
-# Viscosidad estimada con T, p y humedad, convertida a unidades de red.
-VISCOSIDAD = FLUJO['viscosidadRed']
 FORMATO_CAMPO = "rapidez-f32le-xyz-v1"
 BYTES_CAMPO = math.prod(MALLA) * 4
 MAX_RESULTADO_BYTES = 4 * ((BYTES_CAMPO + 2) // 3) + 300_000

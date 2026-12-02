@@ -236,25 +236,6 @@
   display: grid;
 }
 
-.dochistorialevento {
-  border: 1px solid var(--claro-borde-suave);
-  border-radius: var(--control-radio);
-  background: #fff;
-  gap: 4px;
-  padding: 9px 10px;
-  display: grid;
-}
-
-.dochistorialevento span {
-  font-size: 10.5px;
-}
-
-.dochistorialevento p {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.35;
-}
-
 .docusotunelderecha {
   justify-content: flex-end;
   align-items: center;
@@ -322,10 +303,6 @@
 
 .page--docente .docinforme {
   margin-top: 12px;
-}
-
-.app-shell .page--docente .dochistorial {
-  margin-top: 20px;
 }
 
 .app-shell .page--docente .docpanelcabecera>strong {

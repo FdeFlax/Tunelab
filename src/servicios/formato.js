@@ -12,7 +12,7 @@ export function calcularMedia(valores = []) {
   return valores.reduce((acumulado, valor) => acumulado + valor, 0) / valores.length;
 }
 
-// Las fechas ISO antiguas de la API son UTC aunque no incluyan el sufijo Z.
+// MySQL guarda fechas UTC sin zona; la API las serializa sin el sufijo Z.
 export function fechaApi(fecha) {
   if (typeof fecha !== "string") return new Date(fecha);
   return new Date(/^\d{4}-\d{2}-\d{2}T/.test(fecha) && !/(?:Z|[+-]\d{2}:\d{2})$/.test(fecha) ? `${fecha}Z` : fecha);

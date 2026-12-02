@@ -7,16 +7,16 @@ function enviarPost(ruta, datos) {
   });
 }
 
-export function verEstadoTunelApi() {
-  return pedirApi("/tunel/estado");
+export function verEstadoTunelApi(signal) {
+  return pedirApi("/tunel/estado", { signal });
 }
 
 export function apagarTunelApi() {
   return enviarPost("/tunel/apagar");
 }
 
-export function leerMuestrasCapturaApi(medicionId, despuesDe = 0) {
-  return pedirApi(`/tunel/capturas/${medicionId}/muestras?despues_de=${despuesDe}`);
+export function leerMuestrasCapturaApi(medicionId, despuesDe = 0, signal) {
+  return pedirApi(`/tunel/capturas/${medicionId}/muestras?despues_de=${despuesDe}`, { signal });
 }
 
 export function iniciarMedicionApi(datos) {
@@ -60,7 +60,7 @@ function crearUrlWebSocket(ruta) {
   return url.toString();
 }
 
-export function escucharEventosTunel(onCambioConexion, onLiberacionDocente) {
+export function escucharEventosTunel(onCambioConexion) {
   const socket = new WebSocket(crearUrlWebSocket("/ws/tunel"));
 
   socket.addEventListener("message", (evento) => {
@@ -73,11 +73,6 @@ export function escucharEventosTunel(onCambioConexion, onLiberacionDocente) {
         }
       }
 
-      if (datos.tipo === "tunel_liberado_por_docente") {
-        if (onLiberacionDocente) {
-          onLiberacionDocente(datos);
-        }
-      }
     } catch {
       // Si llega algo que no sea JSON, se ignora.
     }

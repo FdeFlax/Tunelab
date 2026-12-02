@@ -4,7 +4,9 @@ export function cargarArchivosRegistroGuardados() {
   try {
     const guardado = sessionStorage.getItem(CLAVE_ARCHIVOS_REGISTRO);
     const archivos = JSON.parse(guardado || "[]");
-    return Array.isArray(archivos) ? archivos : [];
+    return Array.isArray(archivos)
+      ? archivos.filter(archivo => archivo?.version === VERSION_FORMATO_MEDICION && Number.isInteger(archivo.ensayo?.id))
+      : [];
   } catch {
     return [];
   }
@@ -22,10 +24,8 @@ export function guardarArchivosRegistro(archivos) {
   }
 }
 
-export function crearClaveEnsayoImportado(ensayo = {}) {
-  if (ensayo.id) return `ensayo-${ensayo.id}`;
-  // Los archivos antiguos conservan su agrupación aunque no tengan ID.
-  return JSON.stringify([ensayo.codigo, ensayo.nombre, ensayo.fecha, ensayo.hora]);
+export function crearClaveEnsayoImportado(ensayo) {
+  return `ensayo-${ensayo.id}`;
 }
 
 export function agruparArchivosPorEnsayo(archivos) {
@@ -50,3 +50,4 @@ export function agruparArchivosPorEnsayo(archivos) {
 
   return Array.from(grupos.values());
 }
+import { VERSION_FORMATO_MEDICION } from "./medicionArchivo.js";

@@ -1,12 +1,14 @@
 import { useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import useBorradorSincronizado from "../logicaPantallas/useBorradorSincronizado";
 import { obtenerEnsayoActivo } from "../servicios/tunel/estadoTunel";
 import { useTunel } from "../logicaPantallas/useTunel";
 import {
-  asegurarUsuarioApi,
   actualizarEnsayoApi,
+  claveCatalogoEnsayos,
   crearEnsayoApi,
 } from "../servicios/api/registroApi";
+import { leerIdentidadApi } from "../servicios/api/clienteApi";
 
 const LIMITES_CAMPOS_ENSAYO = {
   nombre: 30,
@@ -93,7 +95,7 @@ function FormularioCrearEnsayo({ formulario, onChange, onSubmit, guardando, bloq
   );
 }
 
-function PaginaEnsayos({ usuarioActual, onAbrirControl, onCrearEnsayo }) {
+function PaginaEnsayos({ onAbrirControl, onCrearEnsayo }) {
   const { estadoTunel, accionesTunel } = useTunel();
   const ensayoActivo = obtenerEnsayoActivo(estadoTunel);
   const ensayos = estadoTunel.ensayos || [];
@@ -104,10 +106,43 @@ function PaginaEnsayos({ usuarioActual, onAbrirControl, onCrearEnsayo }) {
     ensayoActivo?.id,
     crearFormularioDesdeEnsayo(ensayoActivo)
   );
-  const [guardandoCrear, setGuardandoCrear] = useState(false);
-  const [guardandoEditar, setGuardandoEditar] = useState(false);
-  const [errorCrear, setErrorCrear] = useState("");
-  const [errorEditar, setErrorEditar] = useState("");
+  const cliente = useQueryClient();
+  const clave = claveCatalogoEnsayos();
+  const usuario = leerIdentidadApi()?.identificador;
+
+  async function actualizarCatalogo(ensayo, nuevo) {
+    const filtro = { queryKey: clave.slice(0, 3) };
+    await cliente.cancelQueries(filtro);
+    if (leerIdentidadApi()?.identificador !== usuario) return;
+    cliente.setQueryData([...clave, "ensayos"], (actuales = []) => {
+      if (nuevo) return [ensayo, ...actuales.filter(e => e.id !== ensayo.id)];
+      return actuales.map(e => e.id === ensayo.id ? { ...e, ...ensayo } : e);
+    });
+    if (nuevo) {
+      accionesTunel.activarEnsayo(`api-ensayo-${ensayo.id}`);
+    }
+    await cliente.invalidateQueries(filtro);
+  }
+
+  const creacion = useMutation({
+    mutationFn: crearEnsayoApi,
+    onSuccess: async ensayo => {
+      await actualizarCatalogo(ensayo, true);
+      if (leerIdentidadApi()?.identificador !== usuario) return;
+      setFormCrear({ ...FORMULARIO_VACIO });
+      onCrearEnsayo?.();
+    },
+  });
+  const edicion = useMutation({
+    mutationFn: ({ id, datos }) => actualizarEnsayoApi(id, datos),
+    onSuccess: ensayo => actualizarCatalogo(ensayo, false),
+  });
+  const guardandoCrear = creacion.isPending;
+  const guardandoEditar = edicion.isPending;
+  const errorCrear = creacion.isError
+    ? creacion.error.detalle || "No se ha podido crear el ensayo. Comprueba que el backend y MySQL estan iniciados."
+    : "";
+  const errorEditar = edicion.isError ? "No se han podido guardar los cambios del ensayo." : "";
 
   function cambiarFormularioCrear(evento) {
     cambiarCampo(evento, setFormCrear);
@@ -132,78 +167,35 @@ function PaginaEnsayos({ usuarioActual, onAbrirControl, onCrearEnsayo }) {
     onAbrirControl?.();
   }
 
-  async function crearNuevoEnsayo(evento) {
+  function crearNuevoEnsayo(evento) {
     evento.preventDefault();
 
     if (edicionBloqueada || guardandoCrear || !formularioCompleto(formCrear)) {
       return;
     }
 
-    setGuardandoCrear(true);
-    setErrorCrear("");
-
-    try {
-      if (!accionesTunel.crearEnsayo) {
-        return;
-      }
-
-      await asegurarUsuarioApi(usuarioActual);
-      const ensayoApi = await crearEnsayoApi({
-        nombre: formCrear.nombre.trim(),
-        objetivo: formCrear.objetivo.trim(),
-        descripcion: formCrear.descripcion.trim(),
-      });
-
-      accionesTunel.crearEnsayo(ensayoApi);
-      setFormCrear({ ...FORMULARIO_VACIO });
-      onCrearEnsayo?.();
-    } catch (error) {
-      console.warn("No se ha podido guardar la ficha en MySQL.", error);
-      setErrorCrear(error.detalle || "No se ha podido crear el ensayo. Comprueba que el backend y MySQL estan iniciados.");
-    } finally {
-      setGuardandoCrear(false);
-    }
+    creacion.mutate({
+      nombre: formCrear.nombre.trim(),
+      objetivo: formCrear.objetivo.trim(),
+      descripcion: formCrear.descripcion.trim(),
+    });
   }
 
-  async function guardarCambiosEnsayo(evento) {
+  function guardarCambiosEnsayo(evento) {
     evento.preventDefault();
 
-    if (!ensayoActivo || guardandoEditar || !formularioCompleto(formEditar)) {
+    if (!ensayoActivo || edicionBloqueada || guardandoEditar || !formularioCompleto(formEditar)) {
       return;
     }
 
-    if (edicionBloqueada) {
-      setErrorEditar("Finaliza la medición antes de editar el ensayo.");
-      return;
-    }
-
-    setGuardandoEditar(true);
-    setErrorEditar("");
-
-    try {
-      if (!accionesTunel.actualizarEnsayo) {
-        return;
-      }
-
-      const datosEditados = {
+    edicion.mutate({
+      id: ensayoActivo.apiId,
+      datos: {
         nombre: formEditar.nombre.trim(),
         objetivo: formEditar.objetivo.trim(),
         descripcion: formEditar.descripcion.trim(),
-      };
-
-      const ensayoApi = await actualizarEnsayoApi(ensayoActivo.apiId, datosEditados);
-
-      accionesTunel.actualizarEnsayo(ensayoActivo.id, {
-        nombre: ensayoApi.nombre,
-        objetivo: ensayoApi.objetivo || "",
-        descripcion: ensayoApi.descripcion || "",
-      });
-    } catch (error) {
-      console.warn("No se ha podido editar el ensayo.", error);
-      setErrorEditar("No se han podido guardar los cambios del ensayo.");
-    } finally {
-      setGuardandoEditar(false);
-    }
+      },
+    });
   }
 
   function activarEnsayo(ensayo) {

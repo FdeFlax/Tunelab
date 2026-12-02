@@ -82,28 +82,22 @@ export function PanelEstadoSistemaControl({ datosSistema }) {
   );
 }
 
-export function RecapMedicionControl({ resumenUlt: resumen, onDescargarMed, onBorrarMed }) {
+export function RecapMedicionControl({ resumenUlt: resumen, onDescargarMed, onBorrarMed, accionesPendientes }) {
   const totalMuestras = Number(resumen?.totalMuestras || resumen?.muestras?.length || 0);
 
   if (!resumen || totalMuestras <= 0) {
     return null;
   }
 
-  const medicionInforme = {
-    ...resumen,
-    nombre: resumen.nombre || "Ultima medicion",
-    objVelMs: resumen.objVelMs ?? resumen.velocidad?.objetivo,
-    objPotPct: resumen.objPotPct ?? resumen.potencia?.objetivo,
-  };
-
   return (
     <section className="cont2panel cont2panelrecap">
       <InformeMedicionComun
-        medicion={medicionInforme}
+        medicion={resumen}
         titulo="Informe de medición"
         onDescargar={onDescargarMed}
         onBorrar={onBorrarMed}
-        nombreEnsayo={resumen.ensayoNombre || resumen.nombreEnsayo || ""}
+        nombreEnsayo={resumen.ensayoNombre || ""}
+        accionesPendientes={accionesPendientes}
       />
     </section>
   );

@@ -38,7 +38,6 @@ function coincideBusquedaMedicion(elemento, texto) {
     medicion.duracion_segundos,
     medicion.velocidad_media,
     medicion.totalMuestras,
-    medicion.total_muestras,
   ].some((valor) => String(valor ?? "").toLocaleLowerCase("es").includes(texto));
 }
 
@@ -128,7 +127,6 @@ export default function useRegistro() {
     descargarArchivoMed({
       ensayo: ensayoDescarga,
       medicion: medicionSeleccionada,
-      fuenteTunel: usaApi ? "mysql" : "archivo",
     });
   }
 
@@ -141,7 +139,6 @@ export default function useRegistro() {
       descargarArchivoMed({
         ensayo: ensayoApiSeleccionado,
         medicion: medicionDescarga,
-        fuenteTunel: "mysql",
       });
     } catch {
       setErrorOperacion("No se ha podido descargar la medicion.");
@@ -153,7 +150,6 @@ export default function useRegistro() {
     descargarArchivoMed({
       ensayo: archivo.ensayo,
       medicion: archivo.medicion,
-      fuenteTunel: "archivo",
     });
   }
 
@@ -211,7 +207,6 @@ export default function useRegistro() {
       descargarZipEnsayo({
         ensayo,
         mediciones: medicionesDetalle,
-        fuenteTunel: "mysql",
       });
     } catch {
       setErrorOperacion("No se ha podido descargar el ensayo.");
@@ -222,7 +217,6 @@ export default function useRegistro() {
     descargarZipEnsayo({
       ensayo: grupo.ensayo,
       mediciones: grupo.archivos.map((archivo) => archivo.medicion),
-      fuenteTunel: "archivo",
     });
   }
 

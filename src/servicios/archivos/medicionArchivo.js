@@ -1,21 +1,18 @@
 import { z } from 'zod';
 import { strToU8, zipSync } from 'fflate';
 import { formatearFecha, formatearHora, redondear } from "../formato.js";
-import { crearTrazas, resumirValores } from "../mediciones/analisisMedicion.js";
+import { resumirValores } from "../mediciones/analisisMedicion.js";
 
 const FORMATO_MEDICION_TUNELAB = "tunelab.medicion";
-const VERSION_FORMATO_MEDICION = "1.3";
+export const VERSION_FORMATO_MEDICION = "1.3";
 
 export const LIMITE_TAMANO_ARCHIVO_MEDICION_BYTES = 32 * 1024 * 1024;
 export const LIMITE_ARCHIVOS_IMPORTACION = 20;
 export const LIMITE_MUESTRAS_MEDICION = 100000;
 export const LIMITE_MUESTRAS_IMPORTADAS = 250000;
-export const LIMITE_EVENTOS_MEDICION = 500;
 
 const FUENTES_TUNEL_VALIDAS = new Set(["simulado", "real", "desconocida"]);
-const NIVELES_EVENTO_VALIDOS = new Set(["info", "advertencia", "critica"]);
 const LIMITES_TEXTO = {
-  codigo: 30,
   nombreEnsayo: 80,
   objetivo: 120,
   descripcion: 500,
@@ -23,8 +20,6 @@ const LIMITES_TEXTO = {
   fecha: 30,
   hora: 30,
   exportadoEn: 60,
-  eventoEtiqueta: 40,
-  eventoMensaje: 300,
   nombreArchivo: 180,
 };
 const RANGOS_NUMERICOS = {
@@ -40,7 +35,6 @@ const RANGOS_NUMERICOS = {
   durSeg: { min: 0, max: 24 * 60 * 60 },
   objVelMs: { min: 0, max: 60 },
   objPotPct: { min: 0, max: 100 },
-  potConsPct: { min: 0, max: 100 },
 };
 
 function normalizarNombreArchivo(texto) {
@@ -78,10 +72,6 @@ function validar(esquema, valor, campo) {
   throw new Error(`El campo ${[campo, ...error.path].join('.')} ${error.message}.`);
 }
 
-function obtenerValorTraza(traza, indice) {
-  return traza?.[indice]?.valor ?? null;
-}
-
 function calcularResumenDesdeMuestras({ muestras }) {
   const serie = campo => resumirValores(muestras.map(m => m[campo]));
   const resumen = campo => {
@@ -109,8 +99,7 @@ function conservarResumen(original, calculado) {
 }
 
 const esquemaEnsayo = z.object({
-  id: z.number().int().positive().optional(),
-  codigo: textoLimitado(LIMITES_TEXTO.codigo, true).optional(), // Archivos anteriores a 1.3.
+  id: z.number().int().positive(),
   nombre: textoLimitado(LIMITES_TEXTO.nombreEnsayo, true),
   objetivo: textoLimitado(LIMITES_TEXTO.objetivo),
   descripcion: textoLimitado(LIMITES_TEXTO.descripcion),
@@ -129,28 +118,9 @@ const esquemaMuestra = z.object({
 const esquemaMuestras = z.array(esquemaMuestra).min(1, 'no contiene muestras de medición')
   .max(LIMITE_MUESTRAS_MEDICION, `supera el límite de ${LIMITE_MUESTRAS_MEDICION} muestras`);
 
-const esquemaEvento = z.preprocess(e => esObjeto(e) ? {
-  id: limitarTexto(e.id, LIMITES_TEXTO.nombreArchivo),
-  instante: e.instante || e.creado_en,
-  tipo: e.tipo || e.etiqueta,
-  hora: e.hora,
-  nivel: e.nivel || (e.tipo === 'error' ? 'critica' : 'info'),
-  etiqueta: e.etiqueta || e.tipo || 'Info',
-  mensaje: e.mensaje || 'Evento sin descripcion',
-} : e, z.object({
-  id: z.string(), instante: instanteISO,
-  tipo: textoLimitado(40), hora: textoLimitado(LIMITES_TEXTO.hora),
-  nivel: textoLimitado(LIMITES_TEXTO.eventoEtiqueta).transform(v => NIVELES_EVENTO_VALIDOS.has(v) ? v : 'info'),
-  etiqueta: textoLimitado(LIMITES_TEXTO.eventoEtiqueta),
-  mensaje: textoLimitado(LIMITES_TEXTO.eventoMensaje),
-}));
-const esquemaEventos = z.array(esquemaEvento, { error: 'deben estar en una lista' })
-  .max(LIMITE_EVENTOS_MEDICION, `supera el límite de ${LIMITE_EVENTOS_MEDICION} eventos`)
-  .nullish().transform(eventos => (eventos || []).map((e, i) => ({ ...e, id: e.id || `evento-${i + 1}` })));
-
 const esquemaMedicion = z.object({
-  id: z.preprocess(v => limitarTexto(v || 'medicion-importada', LIMITES_TEXTO.nombreArchivo), z.string()),
-  nombre: z.preprocess(v => v || 'Medicion importada', textoLimitado(LIMITES_TEXTO.nombreMedicion)),
+  id: z.union([z.string().min(1).max(LIMITES_TEXTO.nombreArchivo), z.number().int().positive()]).transform(String),
+  nombre: textoLimitado(LIMITES_TEXTO.nombreMedicion, true),
   fecha: textoLimitado(LIMITES_TEXTO.fecha),
   hora: textoLimitado(LIMITES_TEXTO.hora),
   durSeg: numeroEnRango(RANGOS_NUMERICOS.durSeg),
@@ -158,52 +128,30 @@ const esquemaMedicion = z.object({
   estado: textoLimitado(30).transform(v => v || null),
   fechaInicio: instanteISO, fechaFin: instanteISO,
   calibracionVersion: numeroOpcional({ min: 1, max: 1000000 }),
-  potConsPct: numeroOpcional(RANGOS_NUMERICOS.potConsPct),
-  objetivos: z.preprocess(v => esObjeto(v) ? v : {}, z.object({
+  objetivos: z.object({
     velocidadMs: numeroOpcional(RANGOS_NUMERICOS.objVelMs),
     potPct: numeroOpcional(RANGOS_NUMERICOS.objPotPct),
-  })),
+  }),
 }).transform(({ objetivos, ...medicion }) => ({
   ...medicion, objVelMs: objetivos.velocidadMs, objPotPct: objetivos.potPct,
 }));
 
 const esquemaCabecera = z.object({
   formato: z.literal(FORMATO_MEDICION_TUNELAB, { error: 'no es una medición Tunelab válida' }),
-  version: z.enum(['1.0', '1.1', '1.2', VERSION_FORMATO_MEDICION], { error: 'no es una versión compatible' }),
+  version: z.literal(VERSION_FORMATO_MEDICION, { error: 'debe ser 1.3; las versiones anteriores ya no se admiten' }),
 }, { error: 'no contiene un objeto JSON válido' });
-
-export function crearMuestrasDesdeMedicion(medicion) {
-  const velocidades = medicion?.trazas?.velocidad || [];
-  const temperaturas = medicion?.trazas?.temperatura || [];
-  const potencias = medicion?.trazas?.potencia || [];
-  const presiones = medicion?.trazas?.presion || [];
-
-  return velocidades.map((punto, indice) => ({
-    segundo: punto.segundo,
-    velMs: punto.valor,
-    tempC: obtenerValorTraza(temperaturas, indice),
-    potPct: obtenerValorTraza(potencias, indice),
-    presionPa: obtenerValorTraza(presiones, indice),
-    caudalM3s: obtenerValorTraza(medicion?.trazas?.caudal, indice),
-  }));
-}
 
 export function crearDocumentoMedicionTunelab({
   ensayo,
   medicion,
-  fuenteTunel,
-  estadoTunel,
 }) {
-  const muestras = medicion.muestras?.length
-    ? medicion.muestras
-    : crearMuestrasDesdeMedicion(medicion);
+  const muestras = medicion.muestras || [];
 
   return {
     formato: FORMATO_MEDICION_TUNELAB,
     version: VERSION_FORMATO_MEDICION,
     exportadoEn: new Date().toISOString(),
-    fuenteTunel: FUENTES_TUNEL_VALIDAS.has(medicion.fuente) ? medicion.fuente
-      : FUENTES_TUNEL_VALIDAS.has(fuenteTunel) ? fuenteTunel : "desconocida",
+    fuenteTunel: FUENTES_TUNEL_VALIDAS.has(medicion.fuente) ? medicion.fuente : "desconocida",
     ensayo: {
       id: ensayo?.apiId ?? (typeof ensayo?.id === "number" ? ensayo.id : undefined),
       nombre: ensayo?.nombre || "Ensayo sin nombre",
@@ -223,11 +171,10 @@ export function crearDocumentoMedicionTunelab({
       calibracionVersion: medicion.calibracionVersion ?? null,
       durSeg: medicion.durSeg ?? 0,
       duracionPrevistaSeg: medicion.duracionPrevistaSeg ?? null,
-      totalMuestras: medicion.totalMuestras || muestras.length,
-      potConsPct: medicion.potConsPct ?? estadoTunel?.potPct ?? null,
+      totalMuestras: muestras.length,
       objetivos: {
-        velocidadMs: medicion.objVelMs ?? estadoTunel?.objVelMs ?? null,
-        potPct: medicion.objPotPct ?? estadoTunel?.objPotPct ?? null,
+        velocidadMs: medicion.objVelMs ?? null,
+        potPct: medicion.objPotPct ?? null,
       },
       resumen: {
         velocidad: medicion.velocidad,
@@ -237,7 +184,6 @@ export function crearDocumentoMedicionTunelab({
       },
     },
     muestras,
-    eventos: medicion.eventos || [],
   };
 }
 
@@ -262,7 +208,7 @@ function descargarBlob(blob, nombreArchivo) {
   return true;
 }
 
-export function descargarArchivoMed({ ensayo, medicion, fuenteTunel, estadoTunel }) {
+export function descargarArchivoMed({ ensayo, medicion }) {
   if (!ensayo || !medicion) {
     return false;
   }
@@ -270,8 +216,6 @@ export function descargarArchivoMed({ ensayo, medicion, fuenteTunel, estadoTunel
   const documento = crearDocumentoMedicionTunelab({
     ensayo,
     medicion,
-    fuenteTunel,
-    estadoTunel,
   });
   const blob = new Blob([JSON.stringify(documento, null, 2)], {
     type: "application/json;charset=utf-8",
@@ -279,7 +223,7 @@ export function descargarArchivoMed({ ensayo, medicion, fuenteTunel, estadoTunel
   return descargarBlob(blob, crearNombreArchivoMedicion(documento));
 }
 
-export function descargarZipEnsayo({ ensayo, mediciones = [], fuenteTunel }) {
+export function descargarZipEnsayo({ ensayo, mediciones = [] }) {
   if (!ensayo) {
     return false;
   }
@@ -293,7 +237,6 @@ export function descargarZipEnsayo({ ensayo, mediciones = [], fuenteTunel }) {
     const documento = crearDocumentoMedicionTunelab({
       ensayo,
       medicion,
-      fuenteTunel,
     });
     const nombreMedicion = crearNombreArchivoMedicion(documento).replace(/\.json$/i, "");
       return {
@@ -312,11 +255,7 @@ export function normalizarDocumentoMedicionTunelab(documento, nombreArchivo = ""
 
   const ensayo = validar(esquemaEnsayo, documento.ensayo, 'ensayo');
   const muestras = validar(esquemaMuestras, documento.muestras, 'muestras');
-  const medicionBase = validar(esquemaMedicion, esObjeto(documento.medicion) ? {
-    ...documento.medicion,
-    durSeg: Number(documento.medicion.durSeg ?? muestras.at(-1)?.segundo ?? 0),
-  } : documento.medicion, 'medicion');
-  const eventos = validar(esquemaEventos, documento.eventos, 'eventos');
+  const medicionBase = validar(esquemaMedicion, documento.medicion, 'medicion');
   const exportadoEn = validar(textoLimitado(LIMITES_TEXTO.exportadoEn), documento.exportadoEn, 'exportadoEn');
   const resumenCalculado = conservarResumen(documento.medicion.resumen, calcularResumenDesdeMuestras({
     muestras,
@@ -341,8 +280,6 @@ export function normalizarDocumentoMedicionTunelab(documento, nombreArchivo = ""
       temperatura: resumenCalculado.temperatura,
       potencia: resumenCalculado.potencia,
       tecnicos: resumenCalculado.tecnicos,
-      trazas: crearTrazas(muestras),
-      eventos,
       muestras,
     },
   };

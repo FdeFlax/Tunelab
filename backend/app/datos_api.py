@@ -54,18 +54,6 @@ class MedicionRespuesta(BaseModel):
     model_config = {"from_attributes": True}
 
 
-class UltimaMedicionUsuarioRespuesta(BaseModel):
-    ensayo: EnsayoRespuesta
-    medicion: MedicionRespuesta
-
-
-class UsuarioCrear(BaseModel):
-    identificador_uacloud: str = Field(min_length=1, max_length=100)
-    nombre: str = Field(min_length=1, max_length=120)
-    email: str | None = Field(default=None, max_length=160)
-    rol: str = "alumno"
-
-
 class UsuarioRespuesta(BaseModel):
     id: int
     identificador_uacloud: str
@@ -98,17 +86,6 @@ class MuestraRespuesta(BaseModel):
     caudal_m3s: float | None = None
     consigna_objetivo: float | None = None
     flujo_estable: bool | None = None
-
-    model_config = {"from_attributes": True}
-
-
-class EventoRespuesta(BaseModel):
-    id: int
-    tipo: str
-    mensaje: str
-    ensayo_id: int | None
-    medicion_id: int | None
-    creado_en: datetime
 
     model_config = {"from_attributes": True}
 

@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from app.base_datos import obtener_sesion
 from app.capturas import CapturadorTunel, obtener_capturador
 from app.datos_api import CapturaIniciar, MuestraRespuesta, TunelConexionRespuesta, TunelEstadoRespuesta
-from app.tablas import EventoMedicion, UsoTunel, Usuario
+from app.tablas import UsoTunel, Usuario
 from app.usuario_actual import obtener_usuario_actual, obtener_usuario_docente
 from app.websocket_tunel import gestor_websocket_tunel
 
@@ -46,7 +46,6 @@ async def conectar(usuario: Usuario = Depends(obtener_usuario_actual),
             return respuesta_conexion(uso, usuario)
         uso.usuario_id, uso.conectado = usuario.id, True
         uso.conectado_en = uso.conectado_en or datetime.utcnow()
-        sesion.add(EventoMedicion(tipo="info", mensaje=f"{usuario.identificador_uacloud} conectado al tunel."))
         sesion.commit()
         sesion.refresh(uso)
         respuesta = respuesta_conexion(uso, usuario)
@@ -112,7 +111,6 @@ router.add_api_route("/desconectar", desconectar, methods=["POST"], response_mod
 async def desconectar_docente(usuario: Usuario = Depends(obtener_usuario_docente),
                              capturador: CapturadorTunel = Depends(obtener_capturador)):
     capturador.apagar(usuario.id, forzar=True)
-    await gestor_websocket_tunel.avisar_liberacion_docente(None)
     await gestor_websocket_tunel.avisar_cambio_conexion()
     return respuesta_conexion(None, usuario)
 

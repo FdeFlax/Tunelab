@@ -1,58 +1,8 @@
 import { FICHA_TUNEL_ACTIVO } from "./fichaTunel.js";
 
-function crearHoraEvento(fecha = new Date()) {
-  return fecha.toLocaleTimeString("es-ES", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
-function crearIdentificador() {
-  return `${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
-}
-
-export const MAX_EVENTOS_ALERTA = 30;
-export const MAX_EVENTOS_INFO = 30;
-
-export function crearEvento({ nivel, mensaje, etiqueta }) {
-  return {
-    id: crearIdentificador(),
-    hora: crearHoraEvento(),
-    nivel,
-    etiqueta,
-    mensaje,
-  };
-}
-
-export function limitarAlarmasPorCategoria(alarmas) {
-  let totalAlertas = 0;
-  let totalInfo = 0;
-
-  return alarmas.filter((alarma) => {
-    const esAlerta = alarma.nivel === "advertencia" || alarma.nivel === "critica";
-
-    if (esAlerta) {
-      if (totalAlertas >= MAX_EVENTOS_ALERTA) {
-        return false;
-      }
-
-      totalAlertas += 1;
-      return true;
-    }
-
-    if (totalInfo >= MAX_EVENTOS_INFO) {
-      return false;
-    }
-
-    totalInfo += 1;
-    return true;
-  });
-}
-
 export function crearEstadoTunelBase() {
   return {
     ensayoActivoId: null,
-    ensayos: [],
     marcaAct: Date.now(),
     estadoTunel: "READY",
     conVariador: "Variador online",
@@ -61,82 +11,20 @@ export function crearEstadoTunelBase() {
     medActiva: false,
     medSeg: 0,
     flujoEstable: false,
-    muestrasMedicion: [],
     resumenUltMed: null,
-    potPct: 0,
     consignaVariadorPct: 0,
     tempC: FICHA_TUNEL_ACTIVO.simulador.temperaturaInicialC,
     velMs: 0,
     presionPa: 0,
     caudalM3s: 0,
-    objVelMs: 0,
-    objPotPct: 0,
-    consignaObjetivoPct: 0,
     frecHz: 0,
     corrA: 0,
     rpm: 0,
     tiempoSeg: 0,
-    alarmas: [
-      crearEvento({
-        nivel: "info",
-        etiqueta: "Info",
-        mensaje: "Panel de simulacion cargado y listo para operar.",
-      }),
-    ],
+    alarmas: [],
   };
 }
 
-export function convertirMedicionAResumen(medicion) {
-  if (!medicion) {
-    return null;
-  }
-
-  return {
-    horaFin: medicion.hora,
-    durSeg: medicion.durSeg,
-    totalMuestras: medicion.totalMuestras,
-    velocidad: medicion.velocidad,
-    temperatura: medicion.temperatura,
-    potencia: medicion.potencia,
-    tecnicos: medicion.tecnicos,
-    trazas: medicion.trazas,
-    eventos: medicion.eventos || [],
-    muestras: medicion.muestras || [],
-  };
-}
-
-export function eliminarMedicionDeEnsayos(ensayos, ensayoActivoId, medicionId) {
-  return ensayos.map((ensayo) => {
-    if (ensayo.id !== ensayoActivoId) {
-      return ensayo;
-    }
-
-    const medicionesRestantes = (ensayo.mediciones || []).filter(
-      (medicion) => medicion.id !== medicionId
-    );
-
-    return {
-      ...ensayo,
-      estado: medicionesRestantes.length ? "Con mediciones" : "Preparado",
-      mediciones: medicionesRestantes,
-    };
-  });
-}
-
-export function actualizarEnsayoEnLista(ensayos, ensayoId, cambios) {
-  return ensayos.map((ensayo) => {
-    if (ensayo.id !== ensayoId) {
-      return ensayo;
-    }
-
-    return {
-      ...ensayo,
-      nombre: cambios.nombre ?? ensayo.nombre,
-      objetivo: cambios.objetivo ?? ensayo.objetivo,
-      descripcion: cambios.descripcion ?? ensayo.descripcion,
-    };
-  });
-}
 export function obtenerEnsayoActivo(estadoTunel) {
   return estadoTunel.ensayos.find((ensayo) => ensayo.id === estadoTunel.ensayoActivoId) || null;
 }
@@ -156,6 +44,7 @@ export function validarMedicion(datos) {
 
 export function motivoBloqueoMedicion(tunel, ensayo, puedeOperar) {
   if (!ensayo) return "Selecciona un ensayo antes de medir.";
+  if (ensayo.medicionesDisponibles === false) return "Espera a que se carguen las mediciones del ensayo.";
   if (!puedeOperar || !tunel.permiteCtrl) return "Conecta el túnel para iniciar la medición.";
   if (tunel.bloqSeg) return "Revisa los avisos de seguridad antes de medir.";
   if (tunel.medActiva) return "Ya hay una medición en curso.";

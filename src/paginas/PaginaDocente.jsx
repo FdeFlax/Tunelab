@@ -1,17 +1,15 @@
 import { Trash2 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { leerIdentidadApi } from "../servicios/api/clienteApi";
+import { useMemo, useState } from "react";
 import { InformeMedicionComun } from "../components/mediciones/InformeMedicion";
 import {
   borrarEnsayoDocenteApi,
   borrarMedicionDocenteApi,
   listarEnsayosDocenteApi,
-  listarEventosDocenteApi,
   listarMedicionesDocenteApi,
   cargarMedicionDocenteCompleta,
 } from "../servicios/api/registroApi";
-import { desconectarTunelDocenteApi, verConexionTunelApi, escucharEventosTunel } from "../servicios/api/controlApi";
+import { desconectarTunelDocenteApi } from "../servicios/api/controlApi";
+import { useConexionTunel } from "../logicaPantallas/useTunel";
 import { descargarArchivoMed } from "../servicios/archivos/medicionArchivo";
 import { useCatalogoEnsayos, useDetalleMedicion } from "../logicaPantallas/useEnsayos";
 import { formatearFecha, formatearHora, formatearFechaHora } from "../servicios/formato";
@@ -47,30 +45,6 @@ function EstadoVacioDocente({ texto }) {
   );
 }
 
-
-function HistorialActividadDocente({ eventos }) {
-  return (
-    <section className="dochistorial">
-      <div className="dochistorialcabecera">
-        <h3>Historial de actividad</h3>
-      </div>
-
-      <div className="dochistoriallista">
-        {eventos.length ? (
-          eventos.map((evento) => (
-            <article className="dochistorialevento" key={evento.id}>
-              <span>{formatearFechaHora(evento.creado_en)}</span>
-              <p>{evento.mensaje}</p>
-            </article>
-          ))
-        ) : (
-          <EstadoVacioDocente texto="Todavia no hay eventos registrados." />
-        )}
-      </div>
-    </section>
-  );
-}
-
 function InformeMedicionDocente({ medicion, detalle, cargando, onCerrar, onDescargar, onBorrar, nombreEnsayo }) {
   if (!medicion) {
     return null;
@@ -101,42 +75,18 @@ function PaginaDocente() {
   const ensayoSeleccionadoId = ensayoSeleccionado?.id;
   const [busqueda, setBusqueda] = useState("");
   const [aviso, setAviso] = useState("");
-  const cliente = useQueryClient();
-  const { identificador: usuario, rol } = leerIdentidadApi() || {};
-  const conexion = useQuery({
-    queryKey: ["conexion-docente", usuario, rol],
-    queryFn: ({ signal }) => verConexionTunelApi(signal),
-    enabled: Boolean(usuario),
-  });
-  const actividad = useQuery({
-    queryKey: ["historial-docente", usuario, rol],
-    queryFn: ({ signal }) => listarEventosDocenteApi(signal),
-    enabled: Boolean(usuario),
-  });
-  const conexionTunel = conexion.isError ? null : conexion.data;
-  const historial = actividad.isError ? [] : actividad.data ?? [];
+  const { conexion: conexionTunel, refrescarConexion } = useConexionTunel();
   const { medicionApiDetalle: detalleMedicion, cargandoDetalle, errorDetalle } =
     useDetalleMedicion(medicionVista, true, cargarMedicionDocenteCompleta);
 
   async function desconectarUsuarioTunel() {
     try {
       await desconectarTunelDocenteApi();
-      await cliente.cancelQueries({ queryKey: ["conexion-docente", usuario, rol] });
-      await conexion.refetch();
-      await actividad.refetch();
+      await refrescarConexion();
     } catch {
       setAviso("No se ha podido desconectar al usuario");
     }
   }
-
-  useEffect(() => {
-    if (!usuario) return;
-    return escucharEventosTunel(async () => {
-      const filtro = { queryKey: ["conexion-docente", usuario, rol] };
-      await cliente.cancelQueries(filtro);
-      await cliente.invalidateQueries(filtro);
-    });
-  }, [cliente, usuario, rol]);
 
   const ensayosFiltrados = useMemo(() => {
     const texto = normalizarTexto(busqueda);
@@ -171,7 +121,6 @@ function PaginaDocente() {
     descargarArchivoMed({
       ensayo: ensayoSeleccionado,
       medicion: detalle,
-      fuenteTunel: "mysql",
     });
   }
   async function borrarEnsayo(ensayo) {
@@ -187,7 +136,6 @@ function PaginaDocente() {
       await borrarEnsayoDocenteApi(ensayo.id);
       setAviso("Ensayo borrado");
       await cargarEnsayos();
-      await actividad.refetch();
     } catch {
       setAviso("No se ha podido borrar el ensayo");
     }
@@ -209,7 +157,6 @@ function PaginaDocente() {
       }
       setAviso("Medicion borrada");
       await cargarEnsayos();
-      await actividad.refetch();
     } catch {
       setAviso("No se ha podido borrar la medicion");
     }
@@ -221,7 +168,7 @@ function PaginaDocente() {
       <section className={`docusotunel ${conexionTunel?.usuario ? "docusotunelactivo" : ""}`}>
         <div>
           <span>Uso actual del tunel</span>
-          <h3>{conexionTunel?.usuario?.nombre || "Tunel libre"}</h3>
+          <h3>{conexionTunel ? conexionTunel.usuario?.nombre || "Tunel libre" : "Sin información de conexión"}</h3>
         </div>
 
         <div className="docusotunelderecha">
@@ -426,8 +373,6 @@ function PaginaDocente() {
         onBorrar={borrarMedicion}
         nombreEnsayo={ensayoSeleccionado?.nombre || ""}
       />
-
-      <HistorialActividadDocente eventos={historial} />
       </section>
     </>
   );

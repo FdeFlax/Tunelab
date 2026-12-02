@@ -4,11 +4,11 @@
   overscroll-behavior: contain;
 }
 
-:is(.reg2lista, .dash2eventoslista, .doclista, .docmedicioneslista)::-webkit-scrollbar {
+:is(.reg2lista, .doclista, .docmedicioneslista)::-webkit-scrollbar {
   width: 8px;
 }
 
-:is(.reg2lista, .dash2eventoslista, .doclista, .docmedicioneslista)::-webkit-scrollbar-thumb {
+:is(.reg2lista, .doclista, .docmedicioneslista)::-webkit-scrollbar-thumb {
   background: #8297b54d;
 }
 
@@ -84,15 +84,6 @@
   .docmedicion {
     grid-template-columns: 1fr;
   }
-}
-
-.dochistoriallista {
-  max-height: 260px;
-  margin-top: 0;
-}
-
-.app-shell .page--docente .dochistoriallista {
-  gap: 8px;
 }
 
 .app-shell .page--docente .doclista .docitem {
@@ -197,7 +188,6 @@
 
 .reg2lista,
 .doclista,
-.dochistoriallista,
 .docmedicioneslista {
   scrollbar-gutter: stable;
   align-content: start;
@@ -206,7 +196,7 @@
   overflow-y: auto;
 }
 
-:is(.reg2lista, .doclista, .docmedicioneslista, .dochistoriallista)::-webkit-scrollbar-track {
+:is(.reg2lista, .doclista, .docmedicioneslista)::-webkit-scrollbar-track {
   background: var(--lista-scroll-pista);
   margin-block: 0;
 }
@@ -258,7 +248,7 @@
   right: 8px;
 }
 
-:is(.dash2estadoflotante span, .dash2estadoflotante small, .dash2tarjeta span, .dash2tarjeta small, .dash2alertamini, .dash2tabs button, .ens2campo span, .ens2campo input, .ens2campo textarea, .docpanelcabecera span, .docpanelcabecera>strong, .docmedicion span, .inspselectoretiqueta, .inspselectorvalor, .inspactivotexto) {
+:is(.dash2estadoflotante span, .dash2estadoflotante small, .dash2tarjeta span, .dash2tarjeta small, .dash2alertamini, .ens2campo span, .ens2campo input, .ens2campo textarea, .docpanelcabecera span, .docpanelcabecera>strong, .docmedicion span, .inspselectoretiqueta, .inspselectorvalor, .inspactivotexto) {
   font-weight: 400;
 }
 

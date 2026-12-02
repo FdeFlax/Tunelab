@@ -219,6 +219,7 @@ function ContenidoInforme({
   titulo = "Informe de medición",
   onDescargar,
   onBorrar,
+  accionesPendientes = false,
   onCerrar,
   nombreEnsayo = "",
 }) {
@@ -231,11 +232,7 @@ function ContenidoInforme({
   const tramos = useMemo(() => tramosEstables(muestras), [muestras]);
   const marcas = useMemo(() => cambiosConsigna(muestras), [muestras]);
   let duracionMostrada = '—';
-  if (medicion.duracion) {
-    duracionMostrada = medicion.duracion;
-  } else if (medicion.duracionTexto) {
-    duracionMostrada = medicion.duracionTexto;
-  } else if (medicion.durSeg !== undefined) {
+  if (medicion.durSeg != null) {
     duracionMostrada = `${numeroInforme(medicion.durSeg, 1)} s`;
   }
 
@@ -247,10 +244,10 @@ function ContenidoInforme({
         </div>
         <div className="analisis-acciones">
           {onDescargar ? (
-            <button type="button" className="reg2boton reg2botonsecundario" onClick={onDescargar}>Descargar medición</button>
+            <button type="button" className="reg2boton reg2botonsecundario" onClick={onDescargar} disabled={accionesPendientes}>Descargar medición</button>
           ) : null}
           {onBorrar ? (
-            <button type="button" className="reg2boton reg2botonsecundario" onClick={onBorrar}>Borrar medición</button>
+            <button type="button" className="reg2boton reg2botonsecundario" onClick={onBorrar} disabled={accionesPendientes}>Borrar medición</button>
           ) : null}
           {onCerrar ? (
             <button type="button" className="reg2boton reg2botonsecundario" onClick={onCerrar}>

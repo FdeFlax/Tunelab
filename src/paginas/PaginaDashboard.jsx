@@ -1,7 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import {
-  MAX_EVENTOS_ALERTA,
-  MAX_EVENTOS_INFO,
   contarAlarmasActivas,
   formatearTiempoFuncionamiento,
   obtenerEnsayoActivo,
@@ -18,12 +16,6 @@ const ARCO_MEDIDOR = "M 20 96 A 76 76 0 0 1 172 96";
 const VELOCIDAD_MAX_DASHBOARD_MS = obtenerVelocidadMaximaCalibrada();
 const CAUDAL_MAX_DASHBOARD_M3S = calcularCaudalMaximoM3s();
 
-const PESTANAS_SUPERVISION = [
-  { id: "resumen", texto: "Resumen" },
-  { id: "advertencias", texto: "Advertencias" },
-  { id: "info", texto: "Info" },
-];
-
 function limitarPorcentaje(valor, maximo) {
   if (!maximo) {
     return 0;
@@ -32,20 +24,6 @@ function limitarPorcentaje(valor, maximo) {
   return Math.max(0, Math.min(100, (Number(valor) / maximo) * 100));
 }
 
-
-function obtenerEventosDePestana(pestanaActiva, alarmas) {
-  if (pestanaActiva === "advertencias") {
-    return alarmas
-      .filter((evento) => evento.nivel === "advertencia" || evento.nivel === "critica")
-      .slice(0, MAX_EVENTOS_ALERTA);
-  }
-
-  if (pestanaActiva === "info") {
-    return alarmas.filter((evento) => evento.nivel === "info").slice(0, MAX_EVENTOS_INFO);
-  }
-
-  return [];
-}
 
 function TarjetaPanel({ titulo, valor, detalle, tono = "azul", conAviso = false }) {
   return (
@@ -84,46 +62,13 @@ function MedidorPanel({ titulo, valor, maximo, unidad, objetivo, tono = "azul" }
   );
 }
 
-function PanelEventos({ eventos, tipo }) {
-  return (
-    <section className="dash2paneleventos">
-      <div className="dash2paneleventoscabecera">
-        <div>
-          <h4>{tipo === "advertencias" ? "Advertencias y errores criticos" : "Eventos informativos"}</h4>
-        </div>
-      </div>
-
-      <div className="dash2eventoslista">
-        {eventos.length ? (
-          eventos.map((evento) => (
-            <article className={`dash2evento dash2evento--${evento.nivel}`} key={evento.id}>
-              <div>
-                <strong>{evento.etiqueta}</strong>
-                <span>{evento.hora}</span>
-              </div>
-              <p>{evento.mensaje}</p>
-            </article>
-          ))
-        ) : (
-          <div className="dash2vacio">
-            <strong>Sin eventos en esta categoria</strong>
-            <span>No hay registros recientes para mostrar.</span>
-          </div>
-        )}
-      </div>
-    </section>
-  );
-}
-
 function PaginaDashboard({ onAbrirControl, onAbrirRegistro }) {
   const [mostrarVisor3d, setMostrarVisor3d] = useState(false);
-  const [pestanaSupervision, setPestanaSupervision] = useState("resumen");
   const { conexion: conexionTunel } = useConexionTunel();
   const { estadoTunel } = useTunel();
   const ensayoActivo = obtenerEnsayoActivo(estadoTunel);
   const avisosActivos = contarAlarmasActivas(estadoTunel.alarmas);
   const estadoOperativo = obtenerEstadoOperativoTunel(estadoTunel, { conectado: Boolean(conexionTunel?.usuario || conexionTunel?.conectado) });
-  const eventosVisibles = obtenerEventosDePestana(pestanaSupervision, estadoTunel.alarmas);
 
   useEffect(() => {
     const temporizador = window.setTimeout(() => {
@@ -170,18 +115,24 @@ function PaginaDashboard({ onAbrirControl, onAbrirRegistro }) {
     },
     {
       titulo: "Consigna variador",
-      valor: estadoTunel.consignaVariadorPct ?? estadoTunel.potPct,
+      valor: estadoTunel.consignaVariadorPct,
       maximo: 100,
       unidad: "%",
       tono: "azul",
     },
   ];
 
+  let usoTunel = "Sin información";
+  let tonoUso = "gris";
+  if (conexionTunel) {
+    usoTunel = conexionTunel.usuario ? "Ocupado" : "Libre";
+    tonoUso = conexionTunel.usuario ? "ambar" : "verde";
+  }
   const datosEstado = [
     {
       titulo: "Uso del tunel",
-      valor: conexionTunel?.usuario ? "Ocupado" : "Libre",
-      tono: conexionTunel?.usuario ? "ambar" : "verde",
+      valor: usoTunel,
+      tono: tonoUso,
     },
     {
       titulo: "Medicion activa",
@@ -231,39 +182,19 @@ function PaginaDashboard({ onAbrirControl, onAbrirRegistro }) {
             </div>
           </div>
 
-          <div className="dash2tabs">
-            {PESTANAS_SUPERVISION.map((pestana) => (
-              <button
-                key={pestana.id}
-                className={pestanaSupervision === pestana.id ? "dash2tabactivo" : ""}
-                type="button"
-                onClick={() => setPestanaSupervision(pestana.id)}
-              >
-                {pestana.texto}
-                {pestana.id === "advertencias" && avisosActivos > 0 ? (
-                  <span className="dash2alertamini">!</span>
-                ) : null}
-              </button>
+          <div className="dash2rejillapanel">
+            {datosContexto.map((dato) => (
+              <TarjetaPanel key={dato.titulo} {...dato} />
+            ))}
+
+            {medidores.map((medidor) => (
+              <MedidorPanel key={medidor.titulo} {...medidor} />
+            ))}
+
+            {datosEstado.map((dato) => (
+              <TarjetaPanel key={dato.titulo} {...dato} />
             ))}
           </div>
-
-          {pestanaSupervision === "resumen" ? (
-            <div className="dash2rejillapanel">
-              {datosContexto.map((dato) => (
-                <TarjetaPanel key={dato.titulo} {...dato} />
-              ))}
-
-              {medidores.map((medidor) => (
-                <MedidorPanel key={medidor.titulo} {...medidor} />
-              ))}
-
-              {datosEstado.map((dato) => (
-                <TarjetaPanel key={dato.titulo} {...dato} />
-              ))}
-            </div>
-          ) : (
-            <PanelEventos eventos={eventosVisibles} tipo={pestanaSupervision} />
-          )}
 
           <div className="dash2panelacciones">
             <button className="dash2boton dash2botonprimario" onClick={onAbrirControl}>

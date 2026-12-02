@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { API_URL, pedirApi } from "../../servicios/api/clienteApi";
 import { COMPROBANDO_SERVIDOR, consultarDisponibilidadApi } from "../../servicios/api/disponibilidadApi";
 
@@ -20,29 +21,20 @@ const USUARIOS_PRUEBA = [
 ];
 
 function useDisponibilidadApi() {
-  const [disponibilidad, setDisponibilidad] = useState(COMPROBANDO_SERVIDOR);
-  const [revision, setRevision] = useState(0);
-  useEffect(() => {
-    const cancelacion = new AbortController();
-    let temporizador;
-    async function comprobar() {
-      const resultado = await consultarDisponibilidadApi(API_URL, cancelacion.signal);
-      if (cancelacion.signal.aborted) return;
-      setDisponibilidad(resultado);
-      temporizador = setTimeout(comprobar, resultado.estado === "listo" ? 15000 : 5000);
-    }
-    void comprobar();
-    return () => {
-      cancelacion.abort();
-      clearTimeout(temporizador);
-    };
-  }, [revision]);
-
-  function revisar() {
-    setDisponibilidad(COMPROBANDO_SERVIDOR);
-    setRevision(actual => actual + 1);
-  }
-  return { disponibilidad, revisar };
+  const cliente = useQueryClient();
+  const clave = ["disponibilidad-api", API_URL];
+  const consulta = useQuery({
+    queryKey: clave,
+    queryFn: ({ signal }) => consultarDisponibilidadApi(API_URL, signal),
+    refetchInterval: consulta => consulta.state.data?.estado === "listo" ? 15000 : 5000,
+    refetchIntervalInBackground: true,
+    networkMode: "always",
+    gcTime: 0,
+  });
+  return {
+    disponibilidad: consulta.data ?? COMPROBANDO_SERVIDOR,
+    revisar: () => cliente.resetQueries({ queryKey: clave, exact: true }),
+  };
 }
 
 function LoginLocal({ onEntrar }) {

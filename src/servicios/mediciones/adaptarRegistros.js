@@ -1,6 +1,6 @@
 import { calcularMagnitudesDerivadas } from "../tunel/fichaTunel.js";
 import { calcularMedia, formatearFecha, formatearHora, formatearFechaHora, redondear } from "../formato.js";
-import { crearTrazas, resumirValores } from "./analisisMedicion.js";
+import { resumirValores } from "./analisisMedicion.js";
 
 const numero = valor => valor == null ? null : Number(valor);
 const redondearOpcional = valor => valor == null ? null : redondear(valor);
@@ -19,7 +19,7 @@ export function instanteApiMs(valor) {
   return Date.parse(/(?:Z|[+-]\d{2}:\d{2})$/.test(valor) ? valor : `${valor}Z`);
 }
 
-function convertirMedicion(medicion, muestrasApi, eventosApi, docente) {
+function convertirMedicion(medicion, muestrasApi, docente) {
   if (!medicion) return null;
   const inicio = instanteApiMs(medicion.fecha_inicio || muestrasApi[0]?.instante);
   const muestras = muestrasApi.map((muestra, indice) => {
@@ -85,31 +85,17 @@ function convertirMedicion(medicion, muestrasApi, eventosApi, docente) {
       corrienteMedia: mediaTecnica("corrA"),
       rpmMedia: mediaTecnica("rpm", 0),
     },
-    trazas: crearTrazas(muestras),
-    eventos: eventosApi.map((evento) => ({
-      id: evento.id,
-      mensaje: evento.mensaje,
-      instante: evento.creado_en,
-      ...(docente ? {
-        tipo: evento.tipo || "info",
-        hora: formatearFechaHora(evento.creado_en),
-      } : {
-        hora: formatearHora(evento.creado_en),
-        nivel: evento.tipo === "error" ? "critica" : "info",
-        etiqueta: evento.tipo || "info",
-      }),
-    })),
     muestras,
   };
 }
 
 // Cada vista mantiene sus identificadores, formatos y campos actuales.
-export function crearMedicionDesdeApi(medicion, muestrasApi = [], eventosApi = []) {
-  return convertirMedicion(medicion, muestrasApi, eventosApi, false);
+export function crearMedicionDesdeApi(medicion, muestrasApi = []) {
+  return convertirMedicion(medicion, muestrasApi, false);
 }
 
-export function crearDetalleMedicionDocente(medicion, muestrasApi = [], eventosApi = []) {
-  return convertirMedicion(medicion, muestrasApi, eventosApi, true);
+export function crearDetalleMedicionDocente(medicion, muestrasApi = []) {
+  return convertirMedicion(medicion, muestrasApi, true);
 }
 
 export function crearEnsayoDesdeApi(ensayo, mediciones = []) {

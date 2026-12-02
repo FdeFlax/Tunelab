@@ -12,7 +12,7 @@ Utiliza React y Vite en el frontend, FastAPI en el backend y MySQL para guardar 
 - Importar un GLB, ajustar su tamaño y la consigna, y consultar tres cortes del flujo calculado.
 - Supervisar ensayos y ocupación del simulador desde la vista docente.
 
-Los informes muestran las muestras y estadísticas de la medición completa. La configuración antigua por etapas ya no se interpreta ni se incluye al exportar. Si las muestras registran varias consignas, el informe lo indica. Los intervalos sin datos siguen apareciendo separados en las gráficas.
+Los informes muestran las muestras y estadísticas de la medición completa. Si las muestras registran varias consignas, el informe lo indica. Los intervalos sin datos siguen apareciendo separados en las gráficas. La importación admite únicamente el formato `tunelab.medicion` versión `1.3`, con el identificador del ensayo y sus muestras originales; no se convierten archivos de versiones anteriores. Se conservan el estado y las fechas de la medición, sin un historial de mensajes de actividad en MySQL ni en los JSON exportados.
 
 ## Instalación y arranque
 

@@ -110,15 +110,6 @@ class MuestraMedicion(Base):
     medicion: Mapped[Medicion] = relationship(back_populates="muestras")
 
 
-class EventoMedicion(Base):
-    __tablename__ = "eventos_medicion"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    medicion_id: Mapped[int | None] = mapped_column(ForeignKey("mediciones.id"))
-    ensayo_id: Mapped[int | None] = mapped_column(ForeignKey("ensayos.id"))
-    tipo: Mapped[str] = mapped_column(String(30), default="info")
-    mensaje: Mapped[str] = mapped_column(Text, nullable=False)
-    creado_en: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 class UsoTunel(Base):
     __tablename__ = "uso_tunel"
 

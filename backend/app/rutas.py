@@ -1,6 +1,4 @@
-from datetime import datetime
-
-from fastapi import APIRouter, Depends, HTTPException, Query, WebSocket, WebSocketDisconnect, status
+from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect, status
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
@@ -12,17 +10,13 @@ from app.datos_api import (
     EnsayoCrear,
     EnsayoDocenteRespuesta,
     EnsayoRespuesta,
-    EventoRespuesta,
     MedicionRespuesta,
     MuestraRespuesta,
-    UltimaMedicionUsuarioRespuesta,
-    UsuarioCrear,
     UsuarioRespuesta,
 )
 from app.tablas import (
     Ensayo,
     EstadoMedicion,
-    EventoMedicion,
     Medicion,
     MuestraMedicion,
     Usuario,
@@ -74,24 +68,6 @@ def salud():
 router.add_api_route("/salud", salud, methods=["GET"])
 
 
-def guardar_evento(
-    sesion: Session,
-    mensaje: str,
-    tipo: str = "info",
-    ensayo_id: int | None = None,
-    medicion_id: int | None = None,
-):
-    # No hace commit aqui: cada ruta confirma todo junto al final.
-    sesion.add(
-        EventoMedicion(
-            tipo=tipo,
-            mensaje=mensaje,
-            ensayo_id=ensayo_id,
-            medicion_id=medicion_id,
-        )
-    )
-
-
 def consultar_mediciones_ensayo(sesion: Session, ensayo_id: int):
     return sesion.scalars(
         select(Medicion)
@@ -109,18 +85,9 @@ def consultar_muestras_medicion(sesion: Session, medicion_id: int):
     ).all()
 
 
-def consultar_eventos_medicion(sesion: Session, medicion_id: int):
-    return sesion.scalars(
-        select(EventoMedicion)
-        .where(EventoMedicion.medicion_id == medicion_id)
-        .order_by(EventoMedicion.creado_en.asc())
-    ).all()
-
-
 def borrar_medicion_contenido(sesion: Session, medicion: Medicion):
     if medicion.estado == EstadoMedicion.en_curso:
         raise HTTPException(409, "Deten la captura antes de borrar la medicion")
-    sesion.execute(delete(EventoMedicion).where(EventoMedicion.medicion_id == medicion.id))
     sesion.execute(delete(MuestraMedicion).where(MuestraMedicion.medicion_id == medicion.id))
     sesion.delete(medicion)
 
@@ -133,11 +100,9 @@ def borrar_ensayo_contenido(sesion: Session, ensayo: Ensayo):
     ).all()
 
     if ids_mediciones:
-        sesion.execute(delete(EventoMedicion).where(EventoMedicion.medicion_id.in_(ids_mediciones)))
         sesion.execute(delete(MuestraMedicion).where(MuestraMedicion.medicion_id.in_(ids_mediciones)))
         sesion.execute(delete(Medicion).where(Medicion.id.in_(ids_mediciones)))
 
-    sesion.execute(delete(EventoMedicion).where(EventoMedicion.ensayo_id == ensayo.id))
     sesion.delete(ensayo)
 
 
@@ -146,19 +111,6 @@ def listar_usuarios(usuario_actual: Usuario = Depends(obtener_usuario_actual)):
 
 
 router.add_api_route("/usuarios", listar_usuarios, methods=["GET"], response_model=list[UsuarioRespuesta])
-
-
-def asegurar_usuario(
-    datos: UsuarioCrear,
-    usuario_actual: Usuario = Depends(obtener_usuario_actual),
-):
-    # El cuerpo no autentica ni modifica al usuario. La dependencia valida
-    # el acceso y obtiene el perfil definido por el servidor.
-    _ = datos
-    return usuario_actual
-
-
-router.add_api_route("/usuarios/asegurar", asegurar_usuario, methods=["POST"], response_model=UsuarioRespuesta)
 
 
 def listar_ensayos(
@@ -213,11 +165,6 @@ def actualizar_ensayo(
     ensayo.nombre = datos.nombre.strip()
     ensayo.objetivo = (datos.objetivo or "").strip() or None
     ensayo.descripcion = (datos.descripcion or "").strip() or None
-    guardar_evento(
-        sesion,
-        f"Ensayo {ensayo.nombre} actualizado por {usuario_actual.identificador_uacloud}.",
-        ensayo_id=ensayo.id,
-    )
 
     sesion.commit()
     sesion.refresh(ensayo)
@@ -232,13 +179,7 @@ def borrar_ensayo_usuario(
     usuario_actual: Usuario = Depends(obtener_usuario_actual),
 ):
     ensayo = obtener_ensayo_del_usuario(ensayo_id, usuario_actual, sesion)
-    nombre = ensayo.nombre
     borrar_ensayo_contenido(sesion, ensayo)
-    guardar_evento(
-        sesion,
-        f"Ensayo {nombre} borrado por {usuario_actual.identificador_uacloud}.",
-        tipo="advertencia",
-    )
     sesion.commit()
 
     return {"estado": "ensayo borrado", "id": ensayo_id}
@@ -315,22 +256,6 @@ router.add_api_route(
 )
 
 
-def listar_eventos_docente(
-    limite: int = Query(default=30, ge=1, le=100),
-    sesion: Session = Depends(obtener_sesion),
-    usuario_actual: Usuario = Depends(obtener_usuario_docente),
-):
-    _ = usuario_actual
-    return sesion.scalars(
-        select(EventoMedicion)
-        .order_by(EventoMedicion.creado_en.desc())
-        .limit(limite)
-    ).all()
-
-
-router.add_api_route("/docente/eventos", listar_eventos_docente, methods=["GET"], response_model=list[EventoRespuesta])
-
-
 def listar_mediciones_docente(
     ensayo_id: int,
     sesion: Session = Depends(obtener_sesion),
@@ -359,15 +284,7 @@ def borrar_medicion_docente(
     if not medicion:
         return {"estado": "no encontrada"}
 
-    ensayo_id = medicion.ensayo_id
-    nombre_medicion = medicion.nombre
     borrar_medicion_contenido(sesion, medicion)
-    guardar_evento(
-        sesion,
-        f"Medicion {nombre_medicion} borrada por docente {usuario_actual.identificador_uacloud}.",
-        tipo="advertencia",
-        ensayo_id=ensayo_id,
-    )
     sesion.commit()
 
     return {"estado": "medicion borrada", "id": medicion_id}
@@ -387,13 +304,7 @@ def borrar_ensayo_docente(
     if not ensayo:
         return {"estado": "no encontrado"}
 
-    nombre_ensayo = ensayo.nombre
     borrar_ensayo_contenido(sesion, ensayo)
-    guardar_evento(
-        sesion,
-        f"Ensayo {nombre_ensayo} borrado por docente {usuario_actual.identificador_uacloud}.",
-        tipo="advertencia",
-    )
     sesion.commit()
 
     return {"estado": "ensayo borrado", "id": ensayo_id}
@@ -401,49 +312,13 @@ def borrar_ensayo_docente(
 
 router.add_api_route("/docente/ensayos/{ensayo_id}", borrar_ensayo_docente, methods=["DELETE"])
 
-def obtener_ultima_medicion_usuario(
-    sesion: Session = Depends(obtener_sesion),
-    usuario_actual: Usuario = Depends(obtener_usuario_actual),
-):
-    fila = sesion.execute(
-        select(Medicion, Ensayo)
-        .join(Ensayo, Medicion.ensayo_id == Ensayo.id)
-        .where(Ensayo.usuario_id == usuario_actual.id)
-        .order_by(Medicion.creado_en.desc())
-        .limit(1)
-    ).first()
-
-    if not fila:
-        return None
-
-    medicion, ensayo = fila
-    return {"ensayo": ensayo, "medicion": medicion}
-
-
-router.add_api_route(
-    "/mediciones/ultima",
-    obtener_ultima_medicion_usuario,
-    methods=["GET"],
-    response_model=UltimaMedicionUsuarioRespuesta | None,
-)
-
-
 def borrar_medicion_usuario(
     medicion_id: int,
     sesion: Session = Depends(obtener_sesion),
     usuario_actual: Usuario = Depends(obtener_usuario_actual),
 ):
     medicion = obtener_medicion_del_usuario(medicion_id, usuario_actual, sesion)
-    ensayo_id = medicion.ensayo_id
-    nombre_medicion = medicion.nombre
-
     borrar_medicion_contenido(sesion, medicion)
-    guardar_evento(
-        sesion,
-        f"Medicion {nombre_medicion} borrada por {usuario_actual.identificador_uacloud}.",
-        tipo="advertencia",
-        ensayo_id=ensayo_id,
-    )
     sesion.commit()
 
     return {"estado": "medicion borrada", "id": medicion_id}
@@ -469,23 +344,6 @@ router.add_api_route(
 )
 
 
-def listar_eventos_medicion(
-    medicion_id: int,
-    sesion: Session = Depends(obtener_sesion),
-    usuario_actual: Usuario = Depends(obtener_usuario_actual),
-):
-    obtener_medicion_del_usuario(medicion_id, usuario_actual, sesion)
-
-    return consultar_eventos_medicion(sesion, medicion_id)
-
-
-router.add_api_route(
-    "/mediciones/{medicion_id}/eventos",
-    listar_eventos_medicion,
-    methods=["GET"],
-    response_model=list[EventoRespuesta],
-)
-
 def listar_muestras_medicion_docente(
     medicion_id: int,
     sesion: Session = Depends(obtener_sesion),
@@ -507,28 +365,4 @@ router.add_api_route(
     listar_muestras_medicion_docente,
     methods=["GET"],
     response_model=list[MuestraRespuesta],
-)
-
-
-def listar_eventos_medicion_docente(
-    medicion_id: int,
-    sesion: Session = Depends(obtener_sesion),
-    usuario_actual: Usuario = Depends(obtener_usuario_docente),
-):
-    _ = usuario_actual
-    medicion = sesion.get(Medicion, medicion_id)
-    if not medicion:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Medicion no encontrada",
-        )
-
-    return consultar_eventos_medicion(sesion, medicion_id)
-
-
-router.add_api_route(
-    "/docente/mediciones/{medicion_id}/eventos",
-    listar_eventos_medicion_docente,
-    methods=["GET"],
-    response_model=list[EventoRespuesta],
 )

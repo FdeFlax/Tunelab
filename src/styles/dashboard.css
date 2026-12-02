@@ -10,7 +10,7 @@
   display: flex;
 }
 
-:is(.dash2seccioncabecera>div, .dash2paneleventoscabecera>div) {
+.dash2seccioncabecera>div {
   gap: 7px;
   display: grid;
 }
@@ -75,33 +75,11 @@
 }
 
 .dash2panelprincipal {
-  grid-template-rows: auto auto minmax(0,1fr) auto;
+  grid-template-rows: auto minmax(0,1fr) auto;
   height: 610px;
   min-height: 0;
   max-height: 610px;
   overflow: hidden;
-}
-
-.dash2tabs {
-  border-radius: var(--control-radio);
-  border: 1px solid #859ab829;
-  grid-template-columns: repeat(3,minmax(0,1fr));
-  display: grid;
-  overflow: hidden;
-}
-
-.dash2tabs button {
-  letter-spacing: 0;
-  text-transform: none;
-  cursor: pointer;
-  border: 0;
-  border-left: 1px solid #859ab829;
-  padding: 12px 10px;
-  font-size: 12px;
-}
-
-.dash2tabs button:first-child {
-  border-left: 0;
 }
 
 .dash2alertamini {
@@ -188,42 +166,6 @@
   margin-left: 4px;
 }
 
-.dash2paneleventos {
-  grid-auto-rows: max-content;
-  align-content: start;
-  gap: 14px;
-  display: grid;
-}
-
-.dash2paneleventoscabecera {
-  justify-content: space-between;
-  align-items: flex-start;
-  display: flex;
-}
-
-.dash2paneleventoscabecera>div {
-  gap: 6px;
-  display: grid;
-}
-
-.dash2eventoslista {
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-  align-content: start;
-  max-height: 340px;
-  display: grid;
-  overflow-y: auto;
-}
-
-.dash2vacio {
-  border: 1px solid #859ab83d;
-  align-content: center;
-  gap: 7px;
-  min-height: 96px;
-  padding: 18px;
-  display: grid;
-}
-
 .dash2panelacciones {
   z-index: 1;
   grid-template-columns: repeat(2,minmax(0,1fr));
@@ -271,13 +213,6 @@
   stroke: #c2cfda;
 }
 
-.app-shell .dash2paneleventos,
-.app-shell .dash2paneleventoscabecera,
-.app-shell .dash2vacio {
-  background: var(--claro-fondo);
-  border-color: var(--claro-borde);
-}
-
 .app-shell .dash2tarjeta {
   background: var(--claro-suave);
   border-color: var(--claro-borde-suave);
@@ -292,18 +227,6 @@
   background: #eaf3f8;
 }
 
-.app-shell .dash2tabs {
-  border-color: var(--claro-borde);
-  background: #d8e3eb;
-}
-
-.app-shell .dash2tabs button {
-  border-left-color: #d3dde6;
-  color: #4f6377;
-  background: 0 0;
-}
-
-.app-shell .dash2tabs .dash2tabactivo,
 .app-shell .dash2card strong {
   color: var(--text-main);
 }
@@ -322,59 +245,4 @@
 
 .app-shell .dash2card span {
   color: #65778a;
-}
-
-.app-shell .page--dashboard2 .dash2paneleventoscabecera h4 {
-  letter-spacing: -.02em;
-  font-size: 18px;
-  line-height: 1.15;
-}
-
-.app-shell .page--dashboard2 .dash2paneleventos {
-  min-height: 0;
-}
-
-.app-shell .page--dashboard2 .dash2eventoslista {
-  gap: 8px;
-  padding: 2px 6px 2px 0;
-}
-
-.app-shell .page--dashboard2 .dash2evento {
-  border: 1px solid var(--claro-borde-suave);
-  color: var(--text-main);
-  background: #f7fafc;
-  gap: 6px;
-  padding: 10px 12px;
-  display: grid;
-}
-
-.app-shell .page--dashboard2 .dash2evento div {
-  align-items: baseline;
-  gap: 6px;
-  display: flex;
-}
-
-.app-shell .page--dashboard2 .dash2evento strong {
-  color: var(--text-main);
-  font-size: 13px;
-  font-weight: 700;
-  line-height: 1.2;
-}
-
-.app-shell .page--dashboard2 .dash2evento span {
-  color: #536b82;
-  font-size: 12px;
-  line-height: 1.2;
-}
-
-.app-shell .page--dashboard2 .dash2evento p {
-  color: #2f4963;
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.35;
-}
-
-.app-shell .page--dashboard2 .dash2tabactivo {
-  background: var(--seleccion-recuadro-claro);
-  border-color: var(--seleccion-borde-recuadro-claro);
 }

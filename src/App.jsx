@@ -8,9 +8,9 @@ import PaginaDocente from "./paginas/PaginaDocente";
 import PaginaAerodinamica from "./paginas/PaginaAerodinamica";
 import BarraLateral from "./components/interfaz/BarraLateral";
 import LoginLocal from "./components/interfaz/LoginLocal";
-import { borrarIdentidadApi, configurarIdentidadApi, leerIdentidadApi } from "./servicios/api/clienteApi";
-import { useTunel } from "./logicaPantallas/useTunel";
-import { useEnsayosPersistidos } from "./logicaPantallas/useEnsayos";
+import { borrarIdentidadApi, configurarIdentidadApi, consultasApi, leerIdentidadApi } from "./servicios/api/clienteApi";
+import { ContextoTunel, useEstadoTunel } from "./logicaPantallas/useTunel";
+import { escucharEventosTunel } from "./servicios/api/controlApi";
 
 function leerUsuarioInicial() {
   const identidad = leerIdentidadApi();
@@ -27,7 +27,8 @@ function leerUsuarioInicial() {
 }
 
 function App() {
-  const { estadoTunel, accionesTunel } = useTunel();
+  const tunel = useEstadoTunel();
+  const { estadoTunel } = tunel;
   const [paginaActual, setPaginaActual] = useState("dashboard");
   const [aerodinamicaVisitada, setAerodinamicaVisitada] = useState(false);
   const [usuarioActual, setUsuarioActual] = useState(leerUsuarioInicial);
@@ -37,17 +38,16 @@ function App() {
   const tunelEncendido = estadoTunel.estadoTunel === "RUNNING";
   const esDocente = ["profesor", "tecnico", "admin"].includes(usuarioActual?.rol);
 
+  const usuarioId = usuarioActual?.usuario || usuarioActual?.id;
+  const rolUsuario = usuarioActual?.rol;
   useEffect(() => {
-    if (!usuarioActual) {
-      return;
-    }
-
-    configurarIdentidadApi(usuarioActual);
-    accionesTunel.iniciar?.();
-    return () => accionesTunel.detener?.();
-  }, [accionesTunel, usuarioActual]);
-
-  useEnsayosPersistidos(usuarioActual, accionesTunel);
+    if (!usuarioId) return;
+    const filtro = { queryKey: ["conexion-tunel", usuarioId, rolUsuario], exact: true };
+    return escucharEventosTunel(async () => {
+      await consultasApi.cancelQueries(filtro);
+      await consultasApi.invalidateQueries(filtro);
+    });
+  }, [usuarioId, rolUsuario]);
 
   function mostrarAvisoGlobal(mensaje) {
     if (temporizadorAviso.current) {
@@ -87,7 +87,6 @@ function App() {
 
     borrarIdentidadApi();
     setAerodinamicaVisitada(false);
-    accionesTunel.reiniciar?.();
     setUsuarioActual(null);
     setPaginaActual("dashboard");
   }
@@ -121,7 +120,6 @@ function App() {
       case "ensayos":
         return (
           <PaginaEnsayos
-            usuarioActual={usuarioActual}
             onAbrirControl={() => cambiarPaginaSegura("control")}
             onCrearEnsayo={() => mostrarAvisoGlobal("Ensayo creado")}
           />
@@ -155,6 +153,7 @@ function App() {
   const claseApp = `app-shell ${barraAbierta ? "app-shell--open" : "app-shell--collapsed"}`;
 
   return (
+    <ContextoTunel.Provider value={tunel}>
     <div className={claseApp}>
       <BarraLateral
         paginaActual={paginaActual}
@@ -180,6 +179,7 @@ function App() {
         </div>
       </div>
     </div>
+    </ContextoTunel.Provider>
   );
 }
 
