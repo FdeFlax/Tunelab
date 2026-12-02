@@ -175,6 +175,36 @@ class AutenticacionTests(unittest.IsolatedAsyncioTestCase):
                 {"X-Usuario-Uacloud": "prof_demo"}, client=client))[0], 403)
         self.sin_usuarios()
 
+    async def test_consultas_compartidas_conservan_propiedad_rol_y_orden(self):
+        self.demo()
+        alumno = {"X-Usuario-Uacloud": "alu_demo"}
+        docente = {"X-Usuario-Uacloud": "prof_demo"}
+        _, ensayo = await peticion("POST", "/api/ensayos", alumno, {"nombre": "Orden temporal"})
+        with self.sessions.begin() as sesion:
+            medicion = Medicion(ensayo_id=ensayo["id"], nombre="Lecturas", estado=EstadoMedicion.finalizada)
+            sesion.add(medicion)
+            sesion.flush()
+            medicion_id = medicion.id
+            for segundo in (2, 1):
+                fecha = datetime(2026, 1, 1, 12, 0, segundo)
+                sesion.add(MuestraMedicion(medicion_id=medicion_id, instante=fecha, velocidad_ms=segundo))
+                sesion.add(EventoMedicion(medicion_id=medicion_id, ensayo_id=ensayo["id"],
+                                         creado_en=fecha, tipo="info", mensaje=str(segundo)))
+        for recurso, campo in (("muestras", "velocidad_ms"), ("eventos", "mensaje")):
+            ruta = f"/mediciones/{medicion_id}/{recurso}"
+            status, propias = await peticion("GET", "/api" + ruta, alumno)
+            self.assertEqual(status, 200)
+            self.assertEqual([str(fila[campo]).split('.')[0] for fila in propias], ["1", "2"])
+            self.assertEqual((await peticion("GET", "/api" + ruta, docente))[0], 404)
+            self.assertEqual((await peticion("GET", "/api/docente" + ruta, alumno))[0], 403)
+            status, supervisadas = await peticion("GET", "/api/docente" + ruta, docente)
+            self.assertEqual(status, 200)
+            self.assertEqual(supervisadas, propias)
+            self.assertEqual((await peticion("GET", f"/api/docente/mediciones/99999/{recurso}", docente))[0], 404)
+        ruta = f'/ensayos/{ensayo["id"]}/mediciones'
+        self.assertEqual((await peticion("GET", "/api" + ruta, alumno))[1],
+                         (await peticion("GET", "/api/docente" + ruta, docente))[1])
+
     async def test_cabeceras_proxy_y_origen_ajeno_no_habilitan_demo(self):
         self.demo()
         for forged in ({"X-Forwarded-For": "127.0.0.1"}, {"Forwarded": "for=127.0.0.1"},

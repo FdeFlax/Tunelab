@@ -8,14 +8,10 @@ async function preparar() {
   const plazos = [];
   let opcionesFetch;
   const contexto = vm.createContext({
-    AbortSignal: {
-      timeout(ms) {
-        const controlador = new AbortController();
-        plazos.push({ ms, controlador });
-        return controlador.signal;
-      },
-      any: AbortSignal.any.bind(AbortSignal),
-    },
+    AbortController, DOMException,
+    // Simula un navegador sin AbortSignal.any ni AbortSignal.timeout.
+    setTimeout(disparar, ms) { plazos.push({ ms, disparar, cancelado: false }); return plazos.length - 1; },
+    clearTimeout(id) { plazos[id].cancelado = true; },
     window: { sessionStorage: { getItem: () => null } },
     fetch: (_url, opciones) => {
       opcionesFetch = opciones;
@@ -39,8 +35,9 @@ test('una señal de TanStack Query conserva el límite de diez segundos', async 
   const consulta = new AbortController();
   const resultado = api.pedir('/ensayos', { signal: consulta.signal }).catch(e => e);
   assert.equal(api.plazos[0].ms, 10000);
-  api.plazos[0].controlador.abort(new Error('Tiempo agotado'));
-  assert.match((await resultado).message, /Tiempo agotado/);
+  api.plazos[0].disparar();
+  assert.equal((await resultado).name, 'TimeoutError');
+  assert.equal(api.plazos[0].cancelado, true);
   assert.equal(consulta.signal.aborted, false);
 });
 
@@ -50,7 +47,7 @@ test('cancelar una consulta interrumpe la petición sin esperar al límite', asy
   const resultado = api.pedir('/ensayos', { signal: consulta.signal }).catch(e => e);
   consulta.abort(new Error('Consulta cancelada'));
   assert.match((await resultado).message, /Consulta cancelada/);
-  assert.equal(api.plazos[0].controlador.signal.aborted, false);
+  assert.equal(api.plazos[0].cancelado, true);
 });
 
 test('el envío de geometría puede conservar sus 25 segundos sin enviar esa opción al servidor', async () => {
@@ -59,6 +56,6 @@ test('el envío de geometría puede conservar sus 25 segundos sin enviar esa opc
   assert.equal(api.plazos[0].ms, 25000);
   assert.equal(api.opciones().tiempoLimiteMs, undefined);
   assert.equal(api.opciones().method, 'POST');
-  api.plazos[0].controlador.abort();
-  assert.equal((await resultado).name, 'AbortError');
+  api.plazos[0].disparar();
+  assert.equal((await resultado).name, 'TimeoutError');
 });

@@ -55,37 +55,45 @@ function obtenerCabecerasIdentidad() {
 
 export async function pedirApi(ruta, opciones = {}) {
   const { signal, tiempoLimiteMs = 10000, ...opcionesFetch } = opciones;
-  const limite = globalThis.AbortSignal?.timeout?.(tiempoLimiteMs);
-  let senal = signal ?? limite;
-  if (signal && limite && globalThis.AbortSignal?.any) {
-    senal = AbortSignal.any([signal, limite]);
-  }
-  const respuesta = await fetch(`${API_URL}${ruta}`, {
-    ...opcionesFetch,
-    signal: senal,
-    headers: {
-      "Content-Type": "application/json",
-      ...obtenerCabecerasIdentidad(),
-      ...(opciones.headers || {}),
-    },
-  });
+  const controlador = new AbortController();
+  const cancelar = () => controlador.abort(signal.reason);
+  if (signal?.aborted) cancelar();
+  else signal?.addEventListener('abort', cancelar, { once: true });
+  const temporizador = setTimeout(() => {
+    controlador.abort(new DOMException('Tiempo de espera agotado', 'TimeoutError'));
+  }, tiempoLimiteMs);
 
-  if (!respuesta.ok) {
-    let detalle = "";
-    try {
-      const datosError = await respuesta.json();
-      detalle = datosError.detail || datosError.mensaje || "";
-    } catch {
-      detalle = "";
+  try {
+    const respuesta = await fetch(`${API_URL}${ruta}`, {
+      ...opcionesFetch,
+      signal: controlador.signal,
+      headers: {
+        "Content-Type": "application/json",
+        ...obtenerCabecerasIdentidad(),
+        ...(opciones.headers || {}),
+      },
+    });
+
+    if (!respuesta.ok) {
+      let detalle = "";
+      try {
+        const datosError = await respuesta.json();
+        detalle = datosError.detail || datosError.mensaje || "";
+      } catch {
+        detalle = "";
+      }
+      throw new ErrorApi(`Error API ${respuesta.status}`, respuesta, detalle);
     }
-    throw new ErrorApi(`Error API ${respuesta.status}`, respuesta, detalle);
-  }
 
-  if (respuesta.status === 204) {
-    return null;
-  }
+    if (respuesta.status === 204) {
+      return null;
+    }
 
-  return respuesta.json();
+    return await respuesta.json();
+  } finally {
+    clearTimeout(temporizador);
+    signal?.removeEventListener('abort', cancelar);
+  }
 }
 
 export function leerIdentidadApi() {

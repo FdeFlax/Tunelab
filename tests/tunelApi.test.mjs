@@ -30,7 +30,7 @@ async function preparar() {
     temperatura_c: 23.8, frecuencia_hz: 37.5, corriente_a: 9, rpm: 2250,
     estabilidad_segundos: 5, flujo_estable: true, fuente: "simulado", actualizado_en: servidor.instante,
     captura: servidor.captura ? { ...servidor.captura } : null, total_muestras: servidor.muestras.length });
-  const contexto = vm.createContext({ console, Date, Math, Map, Set, URL, crypto: { randomUUID },
+  const contexto = vm.createContext({ console, Date, Math, Map, Set, URL, AbortController, DOMException, setTimeout, clearTimeout, crypto: { randomUUID },
     CustomEvent: class { constructor(type) { this.type = type; } },
     window: { sessionStorage: storage(), localStorage: storage(), dispatchEvent(e) { eventos.push(e.type); },
       setInterval: fn => { const id = randomUUID(); timers.set(id, fn); return id; }, clearInterval: id => timers.delete(id) },

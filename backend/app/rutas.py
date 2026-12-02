@@ -92,6 +92,31 @@ def guardar_evento(
     )
 
 
+def consultar_mediciones_ensayo(sesion: Session, ensayo_id: int):
+    return sesion.scalars(
+        select(Medicion)
+        .where(Medicion.ensayo_id == ensayo_id)
+        .order_by(Medicion.creado_en.desc())
+    ).all()
+
+
+def consultar_muestras_medicion(sesion: Session, medicion_id: int):
+    # Las gráficas y exportaciones necesitan las muestras en orden temporal.
+    return sesion.scalars(
+        select(MuestraMedicion)
+        .where(MuestraMedicion.medicion_id == medicion_id)
+        .order_by(MuestraMedicion.instante.asc())
+    ).all()
+
+
+def consultar_eventos_medicion(sesion: Session, medicion_id: int):
+    return sesion.scalars(
+        select(EventoMedicion)
+        .where(EventoMedicion.medicion_id == medicion_id)
+        .order_by(EventoMedicion.creado_en.asc())
+    ).all()
+
+
 def borrar_medicion_contenido(sesion: Session, medicion: Medicion):
     if medicion.estado == EstadoMedicion.en_curso:
         raise HTTPException(409, "Deten la captura antes de borrar la medicion")
@@ -229,11 +254,7 @@ def listar_mediciones_ensayo(
 ):
     obtener_ensayo_del_usuario(ensayo_id, usuario_actual, sesion)
 
-    return sesion.scalars(
-        select(Medicion)
-        .where(Medicion.ensayo_id == ensayo_id)
-        .order_by(Medicion.creado_en.desc())
-    ).all()
+    return consultar_mediciones_ensayo(sesion, ensayo_id)
 
 
 router.add_api_route(
@@ -316,11 +337,7 @@ def listar_mediciones_docente(
     usuario_actual: Usuario = Depends(obtener_usuario_docente),
 ):
 
-    return sesion.scalars(
-        select(Medicion)
-        .where(Medicion.ensayo_id == ensayo_id)
-        .order_by(Medicion.creado_en.desc())
-    ).all()
+    return consultar_mediciones_ensayo(sesion, ensayo_id)
 
 
 router.add_api_route(
@@ -441,12 +458,7 @@ def listar_muestras_medicion(
 ):
     obtener_medicion_del_usuario(medicion_id, usuario_actual, sesion)
 
-    # Este orden es importante para poder dibujar graficas correctamente.
-    return sesion.scalars(
-        select(MuestraMedicion)
-        .where(MuestraMedicion.medicion_id == medicion_id)
-        .order_by(MuestraMedicion.instante.asc())
-    ).all()
+    return consultar_muestras_medicion(sesion, medicion_id)
 
 
 router.add_api_route(
@@ -464,11 +476,7 @@ def listar_eventos_medicion(
 ):
     obtener_medicion_del_usuario(medicion_id, usuario_actual, sesion)
 
-    return sesion.scalars(
-        select(EventoMedicion)
-        .where(EventoMedicion.medicion_id == medicion_id)
-        .order_by(EventoMedicion.creado_en.asc())
-    ).all()
+    return consultar_eventos_medicion(sesion, medicion_id)
 
 
 router.add_api_route(
@@ -491,11 +499,7 @@ def listar_muestras_medicion_docente(
             detail="Medicion no encontrada",
         )
 
-    return sesion.scalars(
-        select(MuestraMedicion)
-        .where(MuestraMedicion.medicion_id == medicion_id)
-        .order_by(MuestraMedicion.instante.asc())
-    ).all()
+    return consultar_muestras_medicion(sesion, medicion_id)
 
 
 router.add_api_route(
@@ -519,11 +523,7 @@ def listar_eventos_medicion_docente(
             detail="Medicion no encontrada",
         )
 
-    return sesion.scalars(
-        select(EventoMedicion)
-        .where(EventoMedicion.medicion_id == medicion_id)
-        .order_by(EventoMedicion.creado_en.asc())
-    ).all()
+    return consultar_eventos_medicion(sesion, medicion_id)
 
 
 router.add_api_route(
