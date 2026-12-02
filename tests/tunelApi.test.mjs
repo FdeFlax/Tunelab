@@ -35,14 +35,17 @@ async function preparar() {
     window: { sessionStorage: storage(), localStorage: storage(), dispatchEvent(e) { eventos.push(e.type); },
       setInterval: fn => { const id = randomUUID(); timers.set(id, fn); return id; }, clearInterval: id => timers.delete(id) },
     fetch: async (url, opciones) => {
-      const ruta = new URL(url).pathname;
-      llamadas.push({ ruta, body: opciones.body ? JSON.parse(opciones.body) : null });
+      const direccion = new URL(url);
+      const ruta = direccion.pathname;
+      llamadas.push({ ruta, busqueda: direccion.search, body: opciones.body ? JSON.parse(opciones.body) : null });
       if (servidor.fallo) throw new Error("Sin enlace");
       let datos;
       if (ruta.endsWith("/muestras")) {
         const cursor = Number(new URL(url).searchParams.get("despues_de"));
         datos = servidor.muestras.filter(m => m.id > cursor);
+        if (servidor.tamanoPagina) datos = datos.slice(0, servidor.tamanoPagina);
       } else if (ruta.endsWith("/capturas")) {
+        if (servidor.esperaInicio) await servidor.esperaInicio;
         servidor.captura = { id: 7, ...JSON.parse(opciones.body), estado: "en_curso" };
         servidor.encendido = true;
         servidor.tiempoMarcha = 0;
@@ -257,4 +260,102 @@ test("cerrar la sesion invalida las respuestas anteriores", async () => {
   await pendiente;
   assert.equal(real.obtenerEstado().capturaApi, null);
   assert.equal(real.obtenerEstado().medActiva, false);
+});
+
+test("las pantallas reciben las lecturas y la captura sin estados intermedios contradictorios", async () => {
+  const t = await preparar(), tunel = t.crearTunelApi();
+  tunel.cargarEnsayosPersistidos(ensayos());
+  const observados = [];
+  const salir = tunel.suscribirse(() => observados.push(tunel.obtenerEstado()));
+  try {
+    await tunel.sincronizar();
+    assert.ok(observados.length);
+    for (const estado of observados) {
+      assert.equal(estado.estadoTunel, "RUNNING");
+      assert.equal(estado.medActiva, true);
+      assert.equal(estado.capturaApi.id, 7);
+      assert.equal(estado.muestrasMedicion.length, 2);
+    }
+    observados.length = 0;
+    t.servidor.captura.estado = "finalizada";
+    t.servidor.encendido = false;
+    await tunel.sincronizar();
+    assert.ok(observados.length);
+    for (const estado of observados) {
+      assert.equal(estado.estadoTunel, "READY");
+      assert.equal(estado.medActiva, false);
+      assert.equal(estado.resumenUltMed.totalMuestras, 2);
+      assert.equal(estado.resumenUltMed.ensayoNombre, "Prueba");
+    }
+  } finally {
+    salir();
+  }
+});
+
+test("dos suscriptores comparten un sondeo y salir de una pantalla no lo detiene", async () => {
+  const t = await preparar(), tunel = t.crearTunelApi();
+  const salirPrimera = tunel.suscribirse(() => {});
+  const salirSegunda = tunel.suscribirse(() => {});
+  await tunel.sincronizar();
+  assert.equal(t.timers.size, 1);
+  assert.equal(t.llamadas.filter(l => l.ruta.endsWith("/estado")).length, 1);
+  salirPrimera();
+  assert.equal(t.timers.size, 1);
+  t.servidor.potencia = 50;
+  await [...t.timers.values()][0]();
+  assert.equal(tunel.obtenerEstado().consignaObjetivoPct, 50);
+  salirSegunda();
+  assert.equal(t.timers.size, 0);
+});
+
+test("la recuperación pagina las muestras y después pide solo las nuevas", async () => {
+  const t = await preparar(), tunel = t.crearTunelApi();
+  t.servidor.tamanoPagina = 1;
+  await tunel.sincronizar();
+  assert.equal(tunel.obtenerEstado().muestrasMedicion.length, 2);
+  assert.deepEqual(t.llamadas.filter(l => l.ruta.endsWith("/muestras")).map(l => l.busqueda),
+    ["?despues_de=0", "?despues_de=101"]);
+  t.llamadas.length = 0;
+  t.servidor.muestras.push({ ...t.servidor.muestras[1], id: 103, instante: "2026-09-13T12:00:11" });
+  await tunel.sincronizar();
+  assert.equal(tunel.obtenerEstado().muestrasMedicion.length, 3);
+  assert.deepEqual(t.llamadas.filter(l => l.ruta.endsWith("/muestras")).map(l => l.busqueda), ["?despues_de=102"]);
+});
+
+test("las órdenes esperan su turno y un fallo no bloquea la siguiente", async () => {
+  const t = await preparar(), tunel = t.crearTunelApi();
+  let liberar;
+  t.servidor.esperaInicio = new Promise(resolve => { liberar = resolve; });
+  t.servidor.perderInicio = true;
+  const inicio = tunel.iniciarMedicion({ ensayo_id: 3, nombre: "Prueba", consigna: 25, duracion_segundos: 20 });
+  const falloEsperado = assert.rejects(inicio, /Respuesta perdida/);
+  const parada = tunel.apagarTunel();
+  await Promise.resolve();
+  await Promise.resolve();
+  try {
+    assert.equal(t.llamadas.filter(l => l.ruta.endsWith("/capturas")).length, 1);
+    assert.equal(t.llamadas.filter(l => l.ruta.endsWith("/apagar")).length, 0);
+  } finally {
+    liberar();
+  }
+  await Promise.all([falloEsperado, parada]);
+  assert.equal(t.llamadas.filter(l => l.ruta.endsWith("/apagar")).length, 1);
+  assert.equal(tunel.obtenerEstado().medActiva, false);
+});
+
+test("cambiar de usuario impide ejecutar las órdenes antiguas que siguen en cola", async () => {
+  const t = await preparar(), tunel = t.crearTunelApi();
+  let liberar;
+  t.servidor.esperaInicio = new Promise(resolve => { liberar = resolve; });
+  const inicio = tunel.iniciarMedicion({ ensayo_id: 3, nombre: "Prueba", consigna: 25, duracion_segundos: 20 });
+  const parada = assert.rejects(tunel.apagarTunel(), /sesion ha cambiado/);
+  await Promise.resolve();
+  await Promise.resolve();
+  t.identidad.configurarIdentidadApi({ usuario: "otro_alumno" });
+  tunel.reiniciar();
+  liberar();
+  await Promise.all([inicio, parada]);
+  assert.equal(t.llamadas.filter(l => l.ruta.endsWith("/apagar")).length, 0);
+  assert.equal(tunel.obtenerEstado().capturaApi, null);
+  assert.equal(tunel.obtenerEstado().medActiva, false);
 });

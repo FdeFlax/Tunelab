@@ -7,13 +7,14 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
 os.environ.setdefault("DATABASE_URL", "sqlite://")
-from app.flujo3d_datos import MAX_BYTES, MODELO, PASOS, BYTES_CAMPO, FORMATO_CAMPO, validar_geometria, validar_resultado
+from app.flujo3d_datos import MAX_BYTES, MODELO, FLUJO, PASOS, BYTES_CAMPO, FORMATO_CAMPO, validar_geometria, validar_resultado
 from app.flujo3d_trabajos import FlujoOcupado, GestorFlujo3D
 from app.configuracion_tunel import TUNEL, parametros_flujo
 from app.flujo3d_datos import identificar_modelo
@@ -100,6 +101,11 @@ from pathlib import Path
 p=argparse.ArgumentParser()
 p.add_argument('--input'); p.add_argument('--output'); p.add_argument('--modelo-esperado'); p.add_argument('--consigna',type=float); a=p.parse_args()
 mode=Path(a.input).read_bytes()
+if mode == b'silent': time.sleep(20)
+if mode == b'malformed':
+ print('TUNELAB_FLOW []',flush=True)
+ print('TUNELAB_FLOW null',flush=True)
+ print('TUNELAB_FLOW {',flush=True)
 print('TUNELAB_FLOW '+json.dumps({'fase':'calculando','paso':200,'mensaje':'Calculando'}),flush=True)
 if mode == b'slow': time.sleep(20)
 if mode == b'error':
@@ -116,7 +122,7 @@ class TrabajosTests(unittest.TestCase):
         root = Path(self.tmp.name)
         (root / 'scripts').mkdir()
         (root / 'scripts/calcular-flujo3d.py').write_text(FAKE_WORKER, encoding='utf-8')
-        self.manager = GestorFlujo3D(root, max_seconds=8)
+        self.manager = GestorFlujo3D(root, tiempo_maximo_segundos=8)
 
     def tearDown(self):
         self.manager.cerrar()
@@ -178,13 +184,125 @@ class TrabajosTests(unittest.TestCase):
         self.assertFalse(self.manager.ocupado())
 
     def test_timeout_y_error_explicito_no_se_confunden_con_exito(self):
-        self.manager.max_seconds = 0.3
+        self.manager.tiempo_maximo_segundos = 0.3
         result = self.wait(self.submit(b'slow')['id'])
         self.assertEqual(result['estado'], 'error')
         self.assertIsNone(result['resultado'])
-        self.manager.max_seconds = 8
+        self.assertIn('0.3 segundos', result['mensaje'])
+        self.manager.tiempo_maximo_segundos = 8
         result = self.wait(self.submit(b'error')['id'])
         self.assertEqual(result['mensaje'], 'Objeto no cerrado')
+
+    def test_cerrar_cancela_un_proceso_silencioso_y_limpia_antes_de_volver(self):
+        respuesta = self.submit(b'silent')
+        trabajo = self.manager.trabajos[respuesta['id']]
+        self.manager.cerrar()
+        self.assertFalse(trabajo.hilo.is_alive())
+        self.assertEqual(trabajo.estado, 'cancelado')
+        self.assertIsNone(trabajo.resultado)
+        self.assertFalse(self.manager.ocupado())
+        self.assertEqual(list(self.manager.temporales.iterdir()), [])
+        with self.assertRaises(FlujoOcupado):
+            self.manager.reservar(7)
+
+    def test_cancelar_fuerza_la_salida_si_terminate_no_detiene_el_proceso(self):
+        crear_proceso = subprocess.Popen
+        procesos = []
+
+        def proceso_resistente(*args, **kwargs):
+            proceso = crear_proceso(*args, **kwargs)
+            proceso.terminate = lambda: None
+            procesos.append(proceso)
+            return proceso
+
+        with patch('app.flujo3d_trabajos.subprocess.Popen', proceso_resistente):
+            respuesta = self.submit(b'slow')
+            self.manager.cancelar(respuesta['id'], 7)
+            resultado = self.wait(respuesta['id'])
+        self.assertEqual(resultado['estado'], 'cancelado')
+        self.assertIsNotNone(procesos[0].poll())
+        self.assertFalse(self.manager.ocupado())
+        self.assertEqual(list(self.manager.temporales.iterdir()), [])
+
+    def test_el_cierre_espera_aunque_la_limpieza_tarde_mas_de_seis_segundos(self):
+        limpiando = threading.Event()
+        permitir_limpieza = threading.Event()
+        cerrado = threading.Event()
+
+        class DirectorioLento(tempfile.TemporaryDirectory):
+            def __exit__(self, *args):
+                limpiando.set()
+                permitir_limpieza.wait(15)
+                return super().__exit__(*args)
+
+        def cerrar():
+            self.manager.cerrar()
+            cerrado.set()
+
+        cierre = threading.Thread(target=cerrar)
+        with patch('app.flujo3d_trabajos.TemporaryDirectory', DirectorioLento):
+            self.submit(b'ok')
+            try:
+                self.assertTrue(limpiando.wait(5))
+                cierre.start()
+                self.assertFalse(cerrado.wait(6.2), 'El cierre no debe abandonar un trabajo sin limpiar')
+            finally:
+                permitir_limpieza.set()
+                if cierre.ident is not None:
+                    cierre.join(timeout=5)
+            self.assertTrue(cerrado.is_set())
+        self.assertFalse(self.manager.ocupado())
+        self.assertEqual(list(self.manager.temporales.iterdir()), [])
+
+    def test_cancelar_durante_la_validacion_no_publica_resultados(self):
+        validando = threading.Event()
+        continuar = threading.Event()
+
+        def validar(datos, parametros):
+            validando.set()
+            continuar.wait(5)
+            return validar_resultado(datos, parametros)
+
+        with patch('app.flujo3d_trabajos.validar_resultado', validar):
+            respuesta = self.submit(b'ok')
+            try:
+                self.assertTrue(validando.wait(5))
+                self.manager.cancelar(respuesta['id'], 7)
+            finally:
+                continuar.set()
+            resultado = self.wait(respuesta['id'])
+        self.assertEqual(resultado['estado'], 'cancelado')
+        self.assertIsNone(resultado['resultado'])
+
+    def test_mensajes_malformados_no_interrumpen_el_progreso(self):
+        resultado = self.wait(self.submit(b'malformed')['id'])
+        self.assertEqual(resultado['estado'], 'completado')
+        self.assertEqual(resultado['paso'], 200)
+
+    def test_el_progreso_usa_los_pasos_del_trabajo(self):
+        id = self.manager.reservar(7)
+        trabajo = self.manager.trabajos[id]
+        trabajo.parametros = {**FLUJO, 'pasos': 100}
+        self.manager._evento(trabajo, {'fase': 'calculando', 'paso': 50})
+        self.manager._evento(trabajo, {'fase': 'calculando', 'paso': 200})
+        resultado = self.manager.consultar(id, 7)
+        self.assertEqual(resultado['pasos'], 100)
+        self.assertEqual(resultado['paso'], 50)
+
+    def test_la_retencion_elimina_finalizados_sin_borrar_el_activo(self):
+        ids = []
+        for _ in range(9):
+            id = self.manager.reservar(7)
+            ids.append(id)
+            self.manager.trabajos[id].fin = time.monotonic()
+            self.manager.activo = None
+        activo = self.manager.reservar(7)
+        self.assertTrue(self.manager.ocupado())
+        self.assertLessEqual(len(self.manager.trabajos), 8)
+        self.assertNotIn(ids[0], self.manager.trabajos)
+        with patch('app.flujo3d_trabajos.monotonic', return_value=time.monotonic() + 3601):
+            self.assertTrue(self.manager.ocupado())
+        self.assertEqual(list(self.manager.trabajos), [activo])
 
 
 class RutasTests(unittest.IsolatedAsyncioTestCase):

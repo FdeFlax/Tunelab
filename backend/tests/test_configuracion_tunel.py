@@ -105,6 +105,52 @@ class ConfiguracionTunelTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'nodos'):
             parametros_flujo(c)
 
+    def test_errores_de_estructura_indican_el_campo_del_json(self):
+        casos = [
+            ('ambiente.usarDensidadConstante', lambda c: c['ambiente'].pop('usarDensidadConstante')),
+            ('calibracion.velocidad', lambda c: c['calibracion'].update(velocidad=None)),
+            ('calibracion.velocidad', lambda c: c['calibracion'].pop('velocidad')),
+            ('geometria.seccionEnsayo', lambda c: c['geometria'].update(seccionEnsayo=[])),
+            ('aerodinamica', lambda c: c.pop('aerodinamica')),
+            ('aerodinamica', lambda c: c.update(aerodinamica=None)),
+            ('medicionActiva', lambda c: c['aerodinamica'].update(medicionActiva=[])),
+            ('aerodinamica.mediciones.0', lambda c: c['aerodinamica']['mediciones'].__setitem__(0, None)),
+        ]
+        for campo, cambiar in casos:
+            with self.subTest(campo=campo):
+                c = copy.deepcopy(TUNEL)
+                cambiar(c)
+                with self.assertRaisesRegex(ValueError, f'tunel.json:.*{campo}'):
+                    validar_configuracion(c, incluir_aerodinamica=True)
+        for raiz in (None, [], 'incorrecto'):
+            with self.assertRaisesRegex(ValueError, 'tunel.json:.*version'):
+                validar_configuracion(raiz)
+
+    def test_numeros_estrictos_finitos_y_enteros_sin_conversiones(self):
+        for valor in (True, '6000', None, math.nan, math.inf, -math.inf, 0, 100001, 1.5, 10 ** 400):
+            with self.subTest(valor=valor):
+                c = copy.deepcopy(TUNEL)
+                c['aerodinamica']['pasos'] = valor
+                with self.assertRaisesRegex(ValueError, 'aerodinamica.pasos'):
+                    validar_configuracion(c, incluir_aerodinamica=True)
+        for valor in (1, 1.0, 6000, 6000.0, 100000):
+            c = copy.deepcopy(TUNEL)
+            c['aerodinamica']['pasos'] = valor
+            self.assertIs(validar_configuracion(c, incluir_aerodinamica=True), c)
+        for valor in (True, '19.8', math.nan, math.inf):
+            c = copy.deepcopy(TUNEL)
+            c['aerodinamica']['mediciones'][0]['velocidadMs'] = valor
+            with self.assertRaisesRegex(ValueError, 'aerodinamica.mediciones.0'):
+                validar_configuracion(c, incluir_aerodinamica=True)
+
+    def test_validar_conserva_el_diccionario_y_sus_campos_adicionales(self):
+        c = copy.deepcopy(TUNEL)
+        c['descripcion'] = 'Información adicional del túnel'
+        c['aerodinamica']['mediciones'][0]['nota'] = 'Medición de referencia'
+        original = copy.deepcopy(c)
+        self.assertIs(validar_configuracion(c, incluir_aerodinamica=True), c)
+        self.assertEqual(c, original)
+
     def test_conversion_fisica_conserva_velocidad_y_reynolds(self):
         for lectura in TUNEL['aerodinamica']['mediciones']:
             if lectura['velocidadMs'] == 0:

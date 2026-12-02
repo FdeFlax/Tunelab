@@ -53,21 +53,20 @@ export function crearTunelApi() {
       }, ...estado.alarmas])
     });
   }
-  function integrarCaptura() {
+  function datosCaptura() {
     const captura = ultimaRespuesta?.captura;
     if (!captura) {
-      publicar({
+      return {
         capturaApi: null,
         medActiva: false,
         muestrasMedicion: [],
         resumenUltMed: null
-      });
-      return;
+      };
     }
     const registro = crearMedicionDesdeApi(captura, muestrasApi);
     const ensayo = estado.ensayos.find(e => e.apiId === captura.ensayo_id);
     const activa = captura.estado === "en_curso";
-    publicar({
+    const cambios = {
       capturaApi: captura,
       medActiva: activa,
       medSeg: registro.durSeg,
@@ -78,18 +77,18 @@ export function crearTunelApi() {
         ensayoNombre: ensayo?.nombre || "",
         horaFin: registro.hora
       },
-      ...(ensayo ? {
-        ensayos: estado.ensayos.map(e => e.id === ensayo.id ? {
-          ...e,
-          mediciones: [registro, ...e.mediciones.filter(m => m.id !== registro.id)]
-        } : e),
-        ...(activa ? {
-          ensayoActivoId: ensayo.id,
-        } : {})
-      } : {})
-    });
+    };
+    if (ensayo) {
+      cambios.ensayos = estado.ensayos.map(e => {
+        if (e.id !== ensayo.id) return e;
+        return { ...e, mediciones: [registro, ...e.mediciones.filter(m => m.id !== registro.id)] };
+      });
+      if (activa) cambios.ensayoActivoId = ensayo.id;
+    }
+    return cambios;
   }
   async function aplicarRespuesta(datos, version, usuario) {
+    // Una consulta anterior a una orden o a un cambio de sesión ya no es válida.
     const vigente = () => generacion === version && identidad() === usuario;
     const captura = datos.captura;
     let muestras = captura?.id === ultimaRespuesta?.captura?.id ? muestrasApi : [];
@@ -128,9 +127,7 @@ export function crearTunelApi() {
       objPotPct: datos.potencia_objetivo,
       consignaObjetivoPct: datos.potencia_objetivo,
       objVelMs: datos.velocidad_objetivo_ms,
-      velocidadObjetivoMs: datos.velocidad_objetivo_ms,
       potPct: datos.potencia_aplicada,
-      consignaPct: datos.potencia_aplicada,
       consignaVariadorPct: datos.potencia_aplicada,
       tiempoSeg: datos.tiempo_funcionamiento_segundos ?? 0,
       velMs: datos.velocidad_ms,
@@ -145,9 +142,9 @@ export function crearTunelApi() {
       cargaAerodinamicaRelativaPct: calcularCargaAerodinamicaRelativaPct(datos.velocidad_ms),
       estabilidadFlujoSeg: datos.estabilidad_segundos,
       flujoEstable: datos.flujo_estable,
-      errorCaptura: datos.error_captura || (captura?.estado === "error" ? "Captura interrumpida. Las muestras confirmadas se conservan en Registro." : null)
+      errorCaptura: datos.error_captura || (captura?.estado === "error" ? "Captura interrumpida. Las muestras confirmadas se conservan en Registro." : null),
+      ...datosCaptura(),
     });
-    integrarCaptura();
     if (anterior?.captura?.estado === "en_curso" && (captura?.estado !== "en_curso" || captura?.id !== anterior.captura.id)) {
       window.dispatchEvent(new CustomEvent("tunelab:registro-actualizado"));
     }
@@ -192,6 +189,7 @@ export function crearTunelApi() {
   }
   function ordenar(accion) {
     const usuario = identidad();
+    // Cada orden espera a la anterior, aunque aquella haya fallado.
     const tarea = colaOrdenes.catch(() => {}).then(async () => {
       if (!usuario || identidad() !== usuario) throw new Error("La sesion ha cambiado");
       const version = ++generacion;
@@ -234,7 +232,7 @@ export function crearTunelApi() {
     crearEnsayo: gestorEnsayos.crearNuevoEnsayo,
     cargarEnsayosPersistidos(ensayos) {
       gestorEnsayos.cargarEnsayosPersistidos(ensayos);
-      integrarCaptura();
+      publicar(datosCaptura());
     },
     activarEnsayo(id) {
       if (!estado.medActiva) gestorEnsayos.activarEnsayo(id);

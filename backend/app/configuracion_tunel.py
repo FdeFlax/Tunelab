@@ -2,9 +2,7 @@
 import json
 import math
 from pathlib import Path
-from functools import lru_cache
-from typing import Annotated
-from pydantic import BaseModel, Field, TypeAdapter, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 
 RUTA_TUNEL = Path(__file__).resolve().parents[2] / "shared/tunel.json"
 
@@ -19,21 +17,32 @@ class MedicionAire(BaseModel):
     consignaPct: float = Field(ge=0, le=100, allow_inf_nan=False)
 
 
-@lru_cache(maxsize=64)
-def esquema_numero(minimo, maximo, entero):
-    return TypeAdapter(Annotated[float, Field(strict=True, allow_inf_nan=False,
-        ge=minimo, le=maximo, multiple_of=1 if entero else None)])
-
-
 def validar_configuracion(c, incluir_aerodinamica=False):
-    def numero(ruta, minimo=0, maximo=math.inf, entero=False):
+    def valor(ruta):
         try:
-            n = c
-            for key in ruta.split('.'):
-                n = n[int(key)] if isinstance(n, list) else n[key]
-            esquema_numero(minimo, maximo, entero).validate_python(n)
+            dato = c
+            for campo in ruta.split('.'):
+                if isinstance(dato, list):
+                    dato = dato[int(campo)]
+                else:
+                    dato = dato[campo]
         except (KeyError, IndexError, TypeError, ValueError):
-            raise ValueError(f"shared/tunel.json: revisa {ruta}.") from None
+            raise ValueError(f"shared/tunel.json: falta {ruta} o el bloque que lo contiene es incorrecto.") from None
+        return dato
+
+    def numero(ruta, minimo=0, maximo=math.inf, entero=False):
+        n = valor(ruta)
+        # bool también es un int en Python, pero no es un número de configuración.
+        if type(n) not in (int, float):
+            raise ValueError(f"shared/tunel.json: {ruta} debe ser un número.")
+        try:
+            finito = math.isfinite(n)
+        except OverflowError:
+            finito = False
+        if not finito or not minimo <= n <= maximo:
+            raise ValueError(f"shared/tunel.json: {ruta} debe ser finito y estar entre {minimo} y {maximo}.")
+        if entero and n % 1 != 0:
+            raise ValueError(f"shared/tunel.json: {ruta} debe ser un número entero.")
         return n
 
     def positivo(ruta):
@@ -49,7 +58,7 @@ def validar_configuracion(c, incluir_aerodinamica=False):
     numero('ambiente.temperaturaC', -273.149)
     for key in ('presionAtmosfericaPa', 'constanteGasAireJKgK', 'viscosidadDinamicaPaS', 'densidadReferenciaKgM3'):
         positivo(f'ambiente.{key}')
-    if type(c['ambiente']['usarDensidadConstante']) is not bool:
+    if type(valor('ambiente.usarDensidadConstante')) is not bool:
         raise ValueError('shared/tunel.json: usarDensidadConstante debe ser true o false.')
     numero('sensor.visualizacion.decimalesCaudal', 0, 10, entero=True)
     numero('sensor.intervaloCapturaSegundos', 0.1, 10)
@@ -58,7 +67,9 @@ def validar_configuracion(c, incluir_aerodinamica=False):
     numero('calibracion.version', 1, entero=True)
     positivo('calibracion.toleranciaEstabilidadMs')
     positivo('calibracion.segundosEstabilidadRequeridos')
-    curva = c['calibracion'].get('velocidad', {})
+    curva = valor('calibracion.velocidad')
+    if not isinstance(curva, dict):
+        raise ValueError('shared/tunel.json: calibracion.velocidad debe ser un objeto.')
     puntos = curva.get('puntos')
     if (curva.get('metodo') != 'interpolacion_lineal_por_tramos' or curva.get('extrapolacion') != 'limitar_a_extremos'
             or not isinstance(puntos, list) or len(puntos) < 2):
@@ -70,7 +81,7 @@ def validar_configuracion(c, incluir_aerodinamica=False):
             raise ValueError('shared/tunel.json: ordena las consignas de menor a mayor, sin repetirlas.')
     numero('simulador.temperaturaInicialC', -273.149)
     numero('simulador.consignaInicialPct', 0, 100)
-    rapidas = c['simulador'].get('consignasRapidasPct')
+    rapidas = valor('simulador.consignasRapidasPct')
     if not isinstance(rapidas, list) or not 1 <= len(rapidas) <= 8:
         raise ValueError('shared/tunel.json: revisa simulador.consignasRapidasPct.')
     for i in range(len(rapidas)):
@@ -82,21 +93,25 @@ def validar_configuracion(c, incluir_aerodinamica=False):
         positivo(f'simulador.{key}')
     if not incluir_aerodinamica:
         return c
-    a = c['aerodinamica']
+    a = valor('aerodinamica')
+    if not isinstance(a, dict):
+        raise ValueError('shared/tunel.json: aerodinamica debe ser un objeto.')
     positivo('aerodinamica.pasoCm')
     numero('aerodinamica.pasos', 1, 100000, entero=True)
     numero('aerodinamica.velocidadRedBase', 1e-300, 0.299)
     lecturas = a.get('mediciones')
     if not isinstance(lecturas, list) or not lecturas:
         raise ValueError('shared/tunel.json: faltan las mediciones de la sección.')
-    try:
-        TypeAdapter(list[MedicionAire]).validate_python(lecturas, strict=True)
-    except ValidationError as error:
-        raise ValueError(f"shared/tunel.json: mediciones inválidas: {error}") from error
+    for indice, lectura in enumerate(lecturas):
+        try:
+            MedicionAire.model_validate(lectura, strict=True)
+        except ValidationError as error:
+            raise ValueError(f"shared/tunel.json: aerodinamica.mediciones.{indice} inválida: {error}") from error
     ids = {lectura['id'] for lectura in lecturas}
     if len(ids) != len(lecturas):
         raise ValueError('shared/tunel.json: cada medición debe tener un id distinto.')
-    if a.get('medicionActiva') not in ids:
+    activa = a.get('medicionActiva')
+    if not isinstance(activa, str) or activa not in ids:
         raise ValueError('shared/tunel.json: medicionActiva debe identificar una lectura existente.')
     curva = sorted(lecturas, key=lambda m: m['consignaPct'])
     if len(curva) < 2 or any(d['consignaPct'] <= i['consignaPct'] or d['velocidadMs'] < i['velocidadMs']
