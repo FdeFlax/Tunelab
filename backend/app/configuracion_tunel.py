@@ -110,7 +110,7 @@ def validar_configuracion(c, incluir_aerodinamica=False):
 
 
 def propiedades_aire(lectura):
-    """Mezcla ideal húmeda y Sutherland para μ del aire. Referencias en docs/FLUJO_3D.md."""
+    """Mezcla ideal húmeda y Sutherland para μ del aire. Referencias en docs/ARRANQUE_LOCAL.md."""
     t, p = lectura['temperaturaC'], lectura['presionAbsolutaPa']
     kelvin = t + 273.15
     presion_hpa = p / 100

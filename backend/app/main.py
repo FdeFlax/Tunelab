@@ -17,21 +17,44 @@ from app.flujo3d_trabajos import GestorFlujo3D
 from app.rutas_flujo3d import router as router_flujo3d
 
 
-@asynccontextmanager
-async def vida_servidor(app):
-    with propietario_controlador():
-        capturador = CapturadorTunel(controlador_tunel, SesionLocal)
-        await run_in_threadpool(capturador.arrancar)
-        app.state.capturador = capturador
-        app.state.flujo3d = GestorFlujo3D(Path(__file__).resolve().parents[2])
-        try:
-            yield
-        finally:
-            await run_in_threadpool(app.state.flujo3d.cerrar)
-            await run_in_threadpool(capturador.cerrar)
+def iniciar_backend(app):
+    app.state.capturador = None
+    app.state.flujo3d = None
+
+    # Guardamos el capturador antes de arrancarlo para poder cerrarlo si falla el inicio.
+    app.state.capturador = CapturadorTunel(controlador_tunel, SesionLocal)
+    app.state.capturador.arrancar()
+    app.state.flujo3d = GestorFlujo3D(Path(__file__).resolve().parents[2])
+
+
+def cerrar_backend(app):
+    flujo3d = getattr(app.state, "flujo3d", None)
+    capturador = getattr(app.state, "capturador", None)
+
+    try:
+        if flujo3d is not None:
+            flujo3d.cerrar()
+            app.state.flujo3d = None
+    finally:
+        # El capturador debe cerrarse aunque falle el cierre de Aerodinamica.
+        if capturador is not None:
+            capturador.cerrar()
             app.state.capturador = None
 
-app = FastAPI(title=configuracion.app_nombre, lifespan=vida_servidor)
+
+async def vida_servidor(app):
+    with propietario_controlador():
+        try:
+            await run_in_threadpool(iniciar_backend, app)
+            yield
+        finally:
+            await run_in_threadpool(cerrar_backend, app)
+
+
+app = FastAPI(
+    title=configuracion.app_nombre,
+    lifespan=asynccontextmanager(vida_servidor),
+)
 
 app.add_middleware(
     CORSMiddleware,
@@ -45,13 +68,17 @@ app.include_router(router, prefix="/api")
 app.include_router(router_flujo3d, prefix="/api")
 
 
-@app.get("/api/listo", include_in_schema=False)
 def listo(request: Request):
     resultado = comprobar_servidor(configuracion, getattr(request.app.state, "capturador", None))
     return JSONResponse(resultado, status_code=200 if resultado["estado"] == "listo" else 503,
                         headers={"Cache-Control": "no-store"})
 
 
-@app.get("/")
+app.add_api_route("/api/listo", listo, methods=["GET"], include_in_schema=False)
+
+
 def raiz():
     return {"estado": "ok", "servicio": configuracion.app_nombre}
+
+
+app.add_api_route("/", raiz, methods=["GET"])

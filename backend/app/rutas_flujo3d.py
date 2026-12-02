@@ -28,7 +28,6 @@ def obtener_gestor(request: Request):
     return gestor
 
 
-@router.get("/capacidad")
 def capacidad(consigna: float | None = Query(None, ge=0, le=100, allow_inf_nan=False),
               usuario=Depends(obtener_usuario_actual), gestor=Depends(obtener_gestor)):
     parametros = condiciones_calculo(consigna)
@@ -38,6 +37,9 @@ def capacidad(consigna: float | None = Query(None, ge=0, le=100, allow_inf_nan=F
             "mensaje": "El cálculo se ejecuta en el servidor; el navegador solo recibe los mapas."}
 
 
+router.add_api_route("/capacidad", capacidad, methods=["GET"])
+
+
 def condiciones_calculo(consigna):
     try:
         return parametros_flujo(TUNEL, consigna)
@@ -45,7 +47,6 @@ def condiciones_calculo(consigna):
         raise HTTPException(422, str(error)) from error
 
 
-@router.post("/calculos", status_code=202)
 async def calcular(request: Request, modelo: str | None = Query(None),
                    consigna: float | None = Query(None, ge=0, le=100, allow_inf_nan=False),
                    usuario=Depends(obtener_usuario_actual), gestor=Depends(obtener_gestor)):
@@ -84,7 +85,9 @@ async def calcular(request: Request, modelo: str | None = Query(None),
         raise
 
 
-@router.get("/calculos/{id}")
+router.add_api_route("/calculos", calcular, methods=["POST"], status_code=202)
+
+
 def consultar(id: str, usuario=Depends(obtener_usuario_actual), gestor=Depends(obtener_gestor)):
     try:
         return gestor.consultar(id, usuario.id)
@@ -92,9 +95,14 @@ def consultar(id: str, usuario=Depends(obtener_usuario_actual), gestor=Depends(o
         raise HTTPException(404, "Cálculo no encontrado o caducado.") from error
 
 
-@router.delete("/calculos/{id}")
+router.add_api_route("/calculos/{id}", consultar, methods=["GET"])
+
+
 def cancelar(id: str, usuario=Depends(obtener_usuario_actual), gestor=Depends(obtener_gestor)):
     try:
         return gestor.cancelar(id, usuario.id)
     except KeyError as error:
         raise HTTPException(404, "Cálculo no encontrado o caducado.") from error
+
+
+router.add_api_route("/calculos/{id}", cancelar, methods=["DELETE"])

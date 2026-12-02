@@ -21,17 +21,20 @@ def respuesta_conexion(uso, usuario):
         usuario=uso.usuario if ocupado else None, conectado_en=uso.conectado_en if ocupado else None)
 
 
-@router.get("/conexion", response_model=TunelConexionRespuesta)
 def conexion(usuario: Usuario = Depends(obtener_usuario_actual), sesion: Session = Depends(obtener_sesion)):
     return respuesta_conexion(sesion.get(UsoTunel, 1), usuario)
 
 
-@router.get("/estado", response_model=TunelEstadoRespuesta)
+router.add_api_route("/conexion", conexion, methods=["GET"], response_model=TunelConexionRespuesta)
+
+
 def estado(usuario: Usuario = Depends(obtener_usuario_actual), capturador: CapturadorTunel = Depends(obtener_capturador)):
     return capturador.estado(usuario.id)
 
 
-@router.post("/conectar", response_model=TunelConexionRespuesta)
+router.add_api_route("/estado", estado, methods=["GET"], response_model=TunelEstadoRespuesta)
+
+
 async def conectar(usuario: Usuario = Depends(obtener_usuario_actual),
                    capturador: CapturadorTunel = Depends(obtener_capturador), sesion: Session = Depends(obtener_sesion)):
     with capturador.bloqueo:
@@ -51,42 +54,72 @@ async def conectar(usuario: Usuario = Depends(obtener_usuario_actual),
     return respuesta
 
 
-@router.post("/capturas", response_model=TunelEstadoRespuesta)
+router.add_api_route("/conectar", conectar, methods=["POST"], response_model=TunelConexionRespuesta)
+
+
 def iniciar_captura(datos: CapturaIniciar, usuario: Usuario = Depends(obtener_usuario_actual),
                      capturador: CapturadorTunel = Depends(obtener_capturador)):
     return capturador.iniciar(usuario.id, datos)
 
 
-@router.post("/capturas/{medicion_id}/detener", response_model=TunelEstadoRespuesta)
+router.add_api_route("/capturas", iniciar_captura, methods=["POST"], response_model=TunelEstadoRespuesta)
+
+
 def detener_captura(medicion_id: int, usuario: Usuario = Depends(obtener_usuario_actual),
                      capturador: CapturadorTunel = Depends(obtener_capturador)):
     return capturador.detener(usuario.id, medicion_id)
 
 
-@router.get("/capturas/{medicion_id}/muestras", response_model=list[MuestraRespuesta])
+router.add_api_route(
+    "/capturas/{medicion_id}/detener",
+    detener_captura,
+    methods=["POST"],
+    response_model=TunelEstadoRespuesta,
+)
+
+
 def muestras(medicion_id: int, despues_de: int = Query(default=0, ge=0),
              usuario: Usuario = Depends(obtener_usuario_actual), capturador: CapturadorTunel = Depends(obtener_capturador)):
     return capturador.muestras(usuario.id, medicion_id, despues_de)
 
 
-@router.post("/apagar", response_model=TunelEstadoRespuesta)
+router.add_api_route(
+    "/capturas/{medicion_id}/muestras",
+    muestras,
+    methods=["GET"],
+    response_model=list[MuestraRespuesta],
+)
+
+
 async def apagar(usuario: Usuario = Depends(obtener_usuario_actual), capturador: CapturadorTunel = Depends(obtener_capturador)):
     respuesta = capturador.apagar(usuario.id)
     await gestor_websocket_tunel.avisar_cambio_conexion()
     return respuesta
 
 
-@router.post("/desconectar", response_model=TunelConexionRespuesta)
+router.add_api_route("/apagar", apagar, methods=["POST"], response_model=TunelEstadoRespuesta)
+
+
 async def desconectar(usuario: Usuario = Depends(obtener_usuario_actual), capturador: CapturadorTunel = Depends(obtener_capturador)):
     capturador.apagar(usuario.id)
     await gestor_websocket_tunel.avisar_cambio_conexion()
     return respuesta_conexion(None, usuario)
 
 
-@router.post("/docente/desconectar", response_model=TunelConexionRespuesta)
+router.add_api_route("/desconectar", desconectar, methods=["POST"], response_model=TunelConexionRespuesta)
+
+
 async def desconectar_docente(usuario: Usuario = Depends(obtener_usuario_docente),
                              capturador: CapturadorTunel = Depends(obtener_capturador)):
     capturador.apagar(usuario.id, forzar=True)
     await gestor_websocket_tunel.avisar_liberacion_docente(None)
     await gestor_websocket_tunel.avisar_cambio_conexion()
     return respuesta_conexion(None, usuario)
+
+
+router.add_api_route(
+    "/docente/desconectar",
+    desconectar_docente,
+    methods=["POST"],
+    response_model=TunelConexionRespuesta,
+)

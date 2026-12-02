@@ -17,9 +17,7 @@ dist-ssr
 coverage
 
 # Editor directories and files
-.vscode/*
-!.vscode/extensions.json
-!.vscode/settings.json
+.vscode/
 .idea
 .DS_Store
 *.suo
@@ -42,6 +40,7 @@ __pycache__/
 # tmp/evaluacion-xlb contiene el motor activo: ignorarlo no significa borrarlo.
 /tmp/
 /output/
+/outputs/
 /tmp_pdf*/
 /tmp_pdf*.txt
 /_rescate_css_*/

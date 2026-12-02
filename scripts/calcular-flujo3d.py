@@ -132,7 +132,7 @@ def ejecutar_simulacion(motor, id_objeto, puntos_solidos, velocidad_entrada, ini
     solidos[:, [0, -1], :] = True
     solidos[:, :, [0, -1]] = True
     fluido = ~solidos
-    # Relajación LBM: tau = 0.5 + 3ν y omega = 1/tau. Véase docs/FLUJO_3D.md.
+    # Relajación LBM: tau = 0.5 + 3ν y omega = 1/tau. Véase docs/ARRANQUE_LOCAL.md.
     omega = 1.0 / (0.5 + 3.0 * viscosidad)
     comprobaciones = []
     segundos_preparacion = perf_counter() - inicio

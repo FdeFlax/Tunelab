@@ -18,7 +18,7 @@ El lanzador:
 
 Si ya está funcionando, reutiliza los procesos. Un segundo doble clic simultáneo no lanza otro arranque. El puerto de la web es siempre **5173**: no salta silenciosamente al 5174 si encuentra otro proceso.
 
-Cerrar el navegador no detiene los servidores ni un programa por etapas en curso. El lanzador tampoco cierra procesos existentes para resolver conflictos de puertos.
+Cerrar el navegador no detiene los servidores ni una medición en curso. El lanzador tampoco cierra procesos existentes para resolver conflictos de puertos.
 
 ## Diagnóstico y registros
 
@@ -49,7 +49,7 @@ La dirección <http://127.0.0.1:8010/api/listo> devuelve 200 cuando están dispo
 | MySQL se cierra al arrancar | Consulta `mysql-error.log`; no borres archivos ni inicialices otra base de datos. |
 | MySQL rechaza credenciales o permisos | Revisa `DATABASE_URL` en `backend/.env`. |
 | La base de datos no existe | Crea la base de datos indicada y concede permisos a su usuario; las migraciones crearán las tablas. |
-| API antigua o de otra carpeta en 8010 | Termina cualquier medición/programa, cierra esa API y vuelve a lanzar Tunelab. No abras un segundo controlador. |
+| API antigua o de otra carpeta en 8010 | Termina cualquier medición, cierra esa API y vuelve a lanzar Tunelab. No abras un segundo controlador. |
 | Migraciones pendientes con API abierta | Termina los ensayos, cierra la API y usa el lanzador para actualizarla antes del siguiente arranque. |
 | Otro proceso ocupa 5173 | Cierra esa instancia de Vite o la aplicación que ocupa el puerto. No cambies la URL al 5174. |
 | Acceso demo bloqueado | Comprueba la configuración local indicada abajo y reinicia la API si la has modificado. |
@@ -88,6 +88,10 @@ CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
 
 La configuración de ejemplo bloquea el acceso por defecto. El lanzador avisa de ello, pero no debilita la autenticación ni cambia el archivo por su cuenta. Los archivos `.env.local`, `.env.development` y las variables de entorno pueden sobrescribir la configuración de Vite; compruébalos si persiste un aviso.
 
+Los perfiles admitidos son `alu_demo` y `prof_demo`; sus roles se definen en el servidor. Cualquier persona que utilice la demo local puede elegir uno de ellos: no son cuentas autenticadas de la universidad. La demo exige acceso directo desde este equipo, rechaza peticiones remotas y cabeceras de proxy, y no debe publicarse como autenticación de producción. UACloud sigue pendiente de integración. El WebSocket utiliza estos mismos perfiles.
+
+Los límites predeterminados son 20 ensayos por usuario y 15 mediciones por ensayo. Pueden configurarse con `LIMITE_ENSAYOS_POR_USUARIO` y `LIMITE_MEDICIONES_POR_ENSAYO`. Después de editar `backend/.env`, reinicia la API cuando no haya mediciones ni cálculos en curso.
+
 ## MySQL en Windows
 
 El arranque diario utiliza el servicio existente si lo hay. Sin servicio, intenta iniciar MySQL como usuario normal. Si los archivos de datos solo son accesibles al sistema o a administradores, solicita preparar un servicio de inicio automático una sola vez; no cambia sus permisos.
@@ -95,13 +99,11 @@ El arranque diario utiliza el servicio existente si lo hay. Sin servicio, intent
 También puedes preparar el servicio expresamente, sin abrir antes una terminal como administrador:
 
 ```powershell
-cd C:\app\nuevo_tunelviento_app
+# Desde la raíz del proyecto:
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\instalar-mysql-servicio.ps1
 ```
 
 Windows solicita elevación únicamente para ese paso. El instalador reutiliza los datos y la configuración actuales; no crea una base de datos nueva. Registra `TunelabMySQL` con inicio automático, o reutiliza un servicio que apunte al mismo ejecutable y configuración. Si encuentra otra instalación o un proceso manual, se detiene sin interrumpirlo ni crear duplicados. MySQL recomienda este modo de ejecución en su [documentación oficial para Windows](https://dev.mysql.com/doc/refman/8.4/en/windows-start-service.html).
-
-En el equipo de desarrollo, el 13/10/2026 se comprobó que `binlog.index` requería permisos de sistema, se instaló `TunelabMySQL` y se verificó su estado **Running / Automatic**. El arranque completo y su reutilización funcionan sin otra elevación de Windows.
 
 El lanzador busca `TunelabMySQL`, `MySQL84`, `MySQL80` o `MySQL`, y detecta otros servicios de mysqld si no encuentra esos nombres. Ante varias alternativas no identificadas exige elegir una. Puedes pasar nombre o rutas explícitamente:
 
@@ -112,16 +114,111 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\iniciar-tunela
 
 El host y el puerto de MySQL se leen de `DATABASE_URL`. No se intenta arrancar un servidor remoto. Los parámetros `-NoAbrirNavegador` y `-Diagnostico` permiten utilizar el mismo lanzador desde una terminal o en las comprobaciones.
 
+## Instalación opcional de Aerodinámica
+
+El cálculo necesita una GPU NVIDIA compatible con CUDA y su controlador en el equipo que ejecuta el backend. El navegador no necesita esa GPU. Sin el motor se pueden utilizar las otras pantallas y previsualizar objetos, pero no calcular el flujo.
+
+Se utiliza un entorno Python separado del de la API. Desde la raíz del proyecto, en una instalación nueva:
+
+```powershell
+py -3.13 -m venv tmp/evaluacion-xlb/.venv
+tmp/evaluacion-xlb/.venv/Scripts/python.exe -m pip install -r backend/requirements-flujo3d.lock.txt
+tmp/evaluacion-xlb/.venv/Scripts/python.exe -m pip check
+tmp/evaluacion-xlb/.venv/Scripts/python.exe -c "import warp as wp; wp.init(); print(wp.get_cuda_devices())"
+```
+
+La última orden debe mostrar al menos un dispositivo CUDA. El archivo de versiones conserva XLB 0.3.1, Warp 1.10.0 y sus dependencias; el motor comprueba esas dos versiones al ejecutar el cálculo. Este entorno se ha utilizado con Python 3.13 en Windows. No se debe mezclar con `backend/.venv` ni sustituir versiones para eludir un error de instalación sin revisar la compatibilidad.
+
+En `backend/.env`, habilita:
+
+```dotenv
+FLUJO3D_HABILITADO=true
+FLUJO3D_PYTHON=
+```
+
+Dejar `FLUJO3D_PYTHON` vacío selecciona el entorno anterior. Para otro entorno, indica la ruta absoluta a su `python.exe`, preferiblemente con barras `/`. Reinicia el backend cuando no haya mediciones ni cálculos en curso. El lanzador habitual prepara la API; el proceso XLB solo se crea cuando se pulsa **Calcular flujo**.
+
+Para comprobar la integración, importa `public/models/aerodinamica/ejemplo.glb`, selecciona una consigna mayor que cero y solicita el cálculo. Deben aparecer los cortes vertical, horizontal y transversal; mover sus deslizadores consulta el mismo resultado. Esta comprobación de funcionamiento no valida la precisión física.
+
+Si aparece «El motor 3D no está configurado», revisa la variable de habilitación y la ruta al intérprete. Si no se encuentra CUDA, comprueba el controlador y el dispositivo en el equipo de cálculo. Los errores numéricos o de geometría se muestran en la interfaz; no se publica un mapa cuando el cálculo falla. La ejecución tiene un límite de 120 segundos, por lo que un equipo más lento puede necesitar revisar ese límite en `GestorFlujo3D`.
+
+`tmp/` está excluida de Git, pero contiene el entorno de cálculo instalado: no debe borrarse entera para limpiar el proyecto. `node_modules/`, `backend/.venv/`, `dist/`, `logs/`, `output/` y `outputs/` tampoco se incluyen en la entrega del código.
+
 ## Alcance
 
 Este arranque sigue siendo para desarrollo y demostración local: utiliza Vite. MySQL puede instalarse como servicio; API y web siguen siendo procesos locales sin supervisor que los reinicie tras una caída. La autenticación de prueba sigue limitada al propio equipo. El despliegue universitario y UACloud quedan para una fase posterior.
 
-## Pruebas del arranque
+<a id="parametros-y-limites-del-calculo"></a>
 
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/arranque-local.Tests.ps1
-cd backend
-.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+## Parámetros y límites del cálculo
+
+`shared/tunel.json` contiene las dimensiones, las calibraciones y la configuración física. Control y Aerodinámica utilizan curvas distintas e interpolan linealmente entre sus puntos:
+
+| Módulo | Ubicación | Consigna → velocidad (m/s) |
+| --- | --- | --- |
+| Control | `calibracion.velocidad.puntos` | 0 → 0; 50 → 5,121; 75 → 8,18; 100 → 11,119. El punto de reposo es supuesto. |
+| Aerodinámica | `aerodinamica.mediciones` | 0 → 0; 25 → 4; 50 → 9,2; 75 → 14,5; 100 → 19,8, con las lecturas GUST registradas. |
+
+`aerodinamica.medicionActiva` selecciona la temperatura, presión absoluta y humedad de referencia. Al cambiar la consigna se estima otra velocidad y se recalcula su conversión a unidades de red; esas condiciones ambientales permanecen constantes. Reinicia el backend y recarga la web después de modificar el JSON. No se modifican automáticamente el archivo GLB del túnel ni las mediciones guardadas.
+
+El dominio configurado es de 100 × 70 × 70 cm, con celdas de 1 cm y 101 × 71 × 71 nodos. Las dimensiones son provisionales: el informe preliminar y el manual difieren (70 × 70 frente a 60 × 60 cm) y falta contrastarlas físicamente. Se representa la sección de ensayo, sin la contracción, el difusor, el ventilador ni soportes.
+
+El GLB se prepara con glTF Transform y Three.js en un Web Worker. Se utiliza su geometría estática, centrada y escalada, y se envían los triángulos al servidor. El lado mayor inicial es de 20 cm, ajustado si no cabe; puede cambiarse desde la interfaz. Trimesh comprueba el sólido y lo voxeliza. Las superficies abiertas, caras repetidas u orientaciones incoherentes se rechazan; no hay reparación automática ni comprobación completa de autointersecciones. Los detalles de tamaño próximo a una celda no quedan bien resueltos.
+
+XLB ejecuta D3Q27 con `SmagorinskyLESBGK`, coeficiente 0,17 y precisión FP32. La entrada es uniforme, la salida extrapolada, y las paredes y el objeto son inmóviles. El coeficiente no está calibrado para el túnel. Se realizan 6000 pasos con controles de fallo numérico cada 200 pasos; terminar no demuestra convergencia ni independencia de malla.
+
+Los mapas muestran la rapidez del último estado calculado, sin promediar en el tiempo. Su escala es de 0 a 20 m/s; valores superiores comparten el rojo del extremo, pero se conservan en los datos. No son mapas de presión ni una medida del arrastre. Las fotografías GUST configuran velocidades de entrada constantes, no una serie temporal de rachas. Falta validar los resultados con experimentos y estudios de resolución.
+
+<a id="referencias-del-calculo"></a>
+
+## Referencias del cálculo
+
+Las fórmulas se implementan en `backend/app/configuracion_tunel.py`. Con temperatura `t` en °C, presión absoluta `p` en Pa y humedad relativa `HR` en porcentaje:
+
+```text
+T = t + 273,15                                     [K]
+p_hPa = p / 100                                    [hPa]
+f = 1,0016 + 3,15·10⁻⁶ p_hPa − 0,074/p_hPa
+e = (HR/100) · f · 611,2 · exp(17,62 t/(243,12+t))  [Pa]
+ρ = ((p−e)/287,05 + e/461,5) / T                    [kg/m³]
+μ = 1,458·10⁻⁶ · T^(3/2)/(T+110,4)                 [Pa·s]
+ν = μ/ρ                                            [m²/s]
+Δt = u_red · Δx / U                                [s]
+ν_red = ν · Δt / Δx²
+τ = 0,5 + 3ν_red;  ω = 1/τ
 ```
 
-Las pruebas de base de datos utilizan SQLite en memoria y no alteran los ensayos reales.
+`e` es la presión parcial del vapor y `f` su factor de mejora. La densidad `ρ` supone una mezcla ideal de aire seco y vapor; 287,05 y 461,5 J/(kg·K) son sus constantes específicas. La viscosidad dinámica `μ` usa Sutherland para aire seco: la humedad solo interviene en la densidad. `ν` es la viscosidad cinemática. `Δx` es el paso físico de malla (0,01 m), `U` la velocidad física y `u_red` la de red (0,04). Con 0 % no se realiza la conversión ni el cálculo. `τ` y `ω` expresan la relajación molecular de LBM utilizada como base del modelo de colisión.
+
+- Presión de vapor: [guía WMO, capítulo 4, anexo 4.B](https://www.weather.gov/media/epz/mesonet/CWOP-WMO8.pdf). La implementación admite temperaturas de 0 a 60 °C.
+- Coeficientes de Sutherland: [Cambridge, propiedades de fluidos](https://www-mdp.eng.cam.ac.uk/web/library/enginfo/aerothermal_dvd_only/aero/fprops/propsoffluids/node5.html).
+- Conversión entre unidades físicas y de red: [Musubi](https://geb.inf.tu-dresden.de/doxy/musubi/page/examples/tutorials/tut_06_initial.html) y [lbmpy](https://pycodegen.walberla.net/docs/lbmpy/1.4/notebooks/05_tutorial_nondimensionalization_and_scaling.html). Son referencias del escalado, no dependencias de Tunelab.
+- Motor: Ataei y Salehipour (2024), *XLB: A differentiable massively parallel lattice Boltzmann library in Python*, Computer Physics Communications, 300, 109187; [proyecto XLB](https://github.com/Autodesk/XLB).
+- Preparación geométrica: [especificación glTF 2.0](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html), [WebIO de glTF Transform](https://gltf-transform.dev/modules/core/classes/WebIO) y [voxelización de Trimesh](https://trimesh.org/trimesh.voxel.creation.html).
+
+Estas referencias respaldan los métodos empleados; no validan por sí solas la configuración concreta del túnel. Los avisos de software se conservan en [licencias](licencias/README.md).
+
+## Pruebas
+
+Desde la raíz, las comprobaciones del frontend y del lanzador son:
+
+```powershell
+npm run lint
+npm test
+npm run build
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/arranque-local.Tests.ps1
+```
+
+Las pruebas del servidor utilizan SQLite y sustituyen los recursos externos cuando corresponde. Para ejecutarlas en una terminal de pruebas:
+
+```powershell
+$env:DATABASE_URL = 'sqlite://'
+$env:ENTORNO = 'produccion'
+$env:AUTENTICACION_MODO = 'bloqueada'
+$env:PYTHONUTF8 = '1'
+Set-Location backend
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+Set-Location ..
+```
+
+Estas variables solo afectan a esa terminal; ciérrala al terminar y utiliza otra para el arranque diario con MySQL. No se modifica `backend/.env`. Las pruebas de base de datos usan SQLite temporal y no alteran los ensayos reales. No sustituyen una prueba de integración con MySQL ni un cálculo completo en GPU.

@@ -40,7 +40,6 @@ router = APIRouter()
 router.include_router(router_tunel)
 
 
-@router.websocket("/ws/tunel")
 async def websocket_tunel(websocket: WebSocket, sesion: Session = Depends(obtener_sesion)):
     # Este parametro identifica solo un perfil DEMO, nunca una credencial real.
     try:
@@ -65,9 +64,14 @@ async def websocket_tunel(websocket: WebSocket, sesion: Session = Depends(obtene
         gestor_websocket_tunel.desconectar(websocket)
 
 
-@router.get("/salud")
+router.add_api_websocket_route("/ws/tunel", websocket_tunel)
+
+
 def salud():
     return {"estado": "ok"}
+
+
+router.add_api_route("/salud", salud, methods=["GET"])
 
 
 def guardar_evento(
@@ -112,12 +116,13 @@ def borrar_ensayo_contenido(sesion: Session, ensayo: Ensayo):
     sesion.delete(ensayo)
 
 
-@router.get("/usuarios", response_model=list[UsuarioRespuesta])
 def listar_usuarios(usuario_actual: Usuario = Depends(obtener_usuario_actual)):
     return [usuario_actual]
 
 
-@router.post("/usuarios/asegurar", response_model=UsuarioRespuesta)
+router.add_api_route("/usuarios", listar_usuarios, methods=["GET"], response_model=list[UsuarioRespuesta])
+
+
 def asegurar_usuario(
     datos: UsuarioCrear,
     usuario_actual: Usuario = Depends(obtener_usuario_actual),
@@ -128,7 +133,9 @@ def asegurar_usuario(
     return usuario_actual
 
 
-@router.get("/ensayos", response_model=list[EnsayoRespuesta])
+router.add_api_route("/usuarios/asegurar", asegurar_usuario, methods=["POST"], response_model=UsuarioRespuesta)
+
+
 def listar_ensayos(
     sesion: Session = Depends(obtener_sesion),
     usuario_actual: Usuario = Depends(obtener_usuario_actual),
@@ -144,7 +151,9 @@ def listar_ensayos(
             for ensayo, total in filas]
 
 
-@router.post("/ensayos", response_model=EnsayoRespuesta)
+router.add_api_route("/ensayos", listar_ensayos, methods=["GET"], response_model=list[EnsayoRespuesta])
+
+
 def crear_ensayo(
     datos: EnsayoCrear,
     sesion: Session = Depends(obtener_sesion),
@@ -153,7 +162,9 @@ def crear_ensayo(
     return crear_ensayo_guardado(datos, sesion, usuario_actual)
 
 
-@router.put("/ensayos/{ensayo_id}", response_model=EnsayoRespuesta)
+router.add_api_route("/ensayos", crear_ensayo, methods=["POST"], response_model=EnsayoRespuesta)
+
+
 def actualizar_ensayo(
     ensayo_id: int,
     datos: EnsayoActualizar,
@@ -187,7 +198,9 @@ def actualizar_ensayo(
     sesion.refresh(ensayo)
     return ensayo
 
-@router.delete("/ensayos/{ensayo_id}")
+
+router.add_api_route("/ensayos/{ensayo_id}", actualizar_ensayo, methods=["PUT"], response_model=EnsayoRespuesta)
+
 def borrar_ensayo_usuario(
     ensayo_id: int,
     sesion: Session = Depends(obtener_sesion),
@@ -206,7 +219,9 @@ def borrar_ensayo_usuario(
     return {"estado": "ensayo borrado", "id": ensayo_id}
 
 
-@router.get("/ensayos/{ensayo_id}/mediciones", response_model=list[MedicionRespuesta])
+router.add_api_route("/ensayos/{ensayo_id}", borrar_ensayo_usuario, methods=["DELETE"])
+
+
 def listar_mediciones_ensayo(
     ensayo_id: int,
     sesion: Session = Depends(obtener_sesion),
@@ -221,7 +236,14 @@ def listar_mediciones_ensayo(
     ).all()
 
 
-@router.get("/docente/ensayos", response_model=list[EnsayoDocenteRespuesta])
+router.add_api_route(
+    "/ensayos/{ensayo_id}/mediciones",
+    listar_mediciones_ensayo,
+    methods=["GET"],
+    response_model=list[MedicionRespuesta],
+)
+
+
 def listar_ensayos_docente(
     sesion: Session = Depends(obtener_sesion),
     usuario_actual: Usuario = Depends(obtener_usuario_docente),
@@ -264,7 +286,14 @@ def listar_ensayos_docente(
     ]
 
 
-@router.get("/docente/eventos", response_model=list[EventoRespuesta])
+router.add_api_route(
+    "/docente/ensayos",
+    listar_ensayos_docente,
+    methods=["GET"],
+    response_model=list[EnsayoDocenteRespuesta],
+)
+
+
 def listar_eventos_docente(
     limite: int = Query(default=30, ge=1, le=100),
     sesion: Session = Depends(obtener_sesion),
@@ -278,7 +307,9 @@ def listar_eventos_docente(
     ).all()
 
 
-@router.get("/docente/ensayos/{ensayo_id}/mediciones", response_model=list[MedicionRespuesta])
+router.add_api_route("/docente/eventos", listar_eventos_docente, methods=["GET"], response_model=list[EventoRespuesta])
+
+
 def listar_mediciones_docente(
     ensayo_id: int,
     sesion: Session = Depends(obtener_sesion),
@@ -292,7 +323,14 @@ def listar_mediciones_docente(
     ).all()
 
 
-@router.delete("/docente/mediciones/{medicion_id}")
+router.add_api_route(
+    "/docente/ensayos/{ensayo_id}/mediciones",
+    listar_mediciones_docente,
+    methods=["GET"],
+    response_model=list[MedicionRespuesta],
+)
+
+
 def borrar_medicion_docente(
     medicion_id: int,
     sesion: Session = Depends(obtener_sesion),
@@ -318,7 +356,9 @@ def borrar_medicion_docente(
     return {"estado": "medicion borrada", "id": medicion_id}
 
 
-@router.delete("/docente/ensayos/{ensayo_id}")
+router.add_api_route("/docente/mediciones/{medicion_id}", borrar_medicion_docente, methods=["DELETE"])
+
+
 def borrar_ensayo_docente(
     ensayo_id: int,
     sesion: Session = Depends(obtener_sesion),
@@ -341,7 +381,9 @@ def borrar_ensayo_docente(
 
     return {"estado": "ensayo borrado", "id": ensayo_id}
 
-@router.get("/mediciones/ultima", response_model=UltimaMedicionUsuarioRespuesta | None)
+
+router.add_api_route("/docente/ensayos/{ensayo_id}", borrar_ensayo_docente, methods=["DELETE"])
+
 def obtener_ultima_medicion_usuario(
     sesion: Session = Depends(obtener_sesion),
     usuario_actual: Usuario = Depends(obtener_usuario_actual),
@@ -361,7 +403,14 @@ def obtener_ultima_medicion_usuario(
     return {"ensayo": ensayo, "medicion": medicion}
 
 
-@router.delete("/mediciones/{medicion_id}")
+router.add_api_route(
+    "/mediciones/ultima",
+    obtener_ultima_medicion_usuario,
+    methods=["GET"],
+    response_model=UltimaMedicionUsuarioRespuesta | None,
+)
+
+
 def borrar_medicion_usuario(
     medicion_id: int,
     sesion: Session = Depends(obtener_sesion),
@@ -382,7 +431,9 @@ def borrar_medicion_usuario(
 
     return {"estado": "medicion borrada", "id": medicion_id}
 
-@router.get("/mediciones/{medicion_id}/muestras", response_model=list[MuestraRespuesta])
+
+router.add_api_route("/mediciones/{medicion_id}", borrar_medicion_usuario, methods=["DELETE"])
+
 def listar_muestras_medicion(
     medicion_id: int,
     sesion: Session = Depends(obtener_sesion),
@@ -398,7 +449,14 @@ def listar_muestras_medicion(
     ).all()
 
 
-@router.get("/mediciones/{medicion_id}/eventos", response_model=list[EventoRespuesta])
+router.add_api_route(
+    "/mediciones/{medicion_id}/muestras",
+    listar_muestras_medicion,
+    methods=["GET"],
+    response_model=list[MuestraRespuesta],
+)
+
+
 def listar_eventos_medicion(
     medicion_id: int,
     sesion: Session = Depends(obtener_sesion),
@@ -412,7 +470,14 @@ def listar_eventos_medicion(
         .order_by(EventoMedicion.creado_en.asc())
     ).all()
 
-@router.get("/docente/mediciones/{medicion_id}/muestras", response_model=list[MuestraRespuesta])
+
+router.add_api_route(
+    "/mediciones/{medicion_id}/eventos",
+    listar_eventos_medicion,
+    methods=["GET"],
+    response_model=list[EventoRespuesta],
+)
+
 def listar_muestras_medicion_docente(
     medicion_id: int,
     sesion: Session = Depends(obtener_sesion),
@@ -433,7 +498,14 @@ def listar_muestras_medicion_docente(
     ).all()
 
 
-@router.get("/docente/mediciones/{medicion_id}/eventos", response_model=list[EventoRespuesta])
+router.add_api_route(
+    "/docente/mediciones/{medicion_id}/muestras",
+    listar_muestras_medicion_docente,
+    methods=["GET"],
+    response_model=list[MuestraRespuesta],
+)
+
+
 def listar_eventos_medicion_docente(
     medicion_id: int,
     sesion: Session = Depends(obtener_sesion),
@@ -452,3 +524,11 @@ def listar_eventos_medicion_docente(
         .where(EventoMedicion.medicion_id == medicion_id)
         .order_by(EventoMedicion.creado_en.asc())
     ).all()
+
+
+router.add_api_route(
+    "/docente/mediciones/{medicion_id}/eventos",
+    listar_eventos_medicion_docente,
+    methods=["GET"],
+    response_model=list[EventoRespuesta],
+)
