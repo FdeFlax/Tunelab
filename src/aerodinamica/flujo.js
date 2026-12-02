@@ -26,7 +26,7 @@ export function useFlujo(objeto, consigna = null) {
   const inicio = useMutation({
     mutationFn: datos => pedirApi(`/flujo3d/calculos?modelo=${encodeURIComponent(datos.modelo)}&consigna=${datos.parametros.consignaPct}`, {
       method: 'POST', headers: { 'Content-Type': 'application/octet-stream' },
-      body: datos.objeto.posiciones, signal: AbortSignal.timeout(25000),
+      body: datos.objeto.posiciones, tiempoLimiteMs: 25000,
     }),
     onSuccess: (respuesta, datos) => { if (montado.current) setTrabajo({ ...datos, id: respuesta.id }); },
     onError: error => {
