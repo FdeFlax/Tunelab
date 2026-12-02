@@ -54,9 +54,15 @@ function obtenerCabecerasIdentidad() {
 }
 
 export async function pedirApi(ruta, opciones = {}) {
+  const { signal, tiempoLimiteMs = 10000, ...opcionesFetch } = opciones;
+  const limite = globalThis.AbortSignal?.timeout?.(tiempoLimiteMs);
+  let senal = signal ?? limite;
+  if (signal && limite && globalThis.AbortSignal?.any) {
+    senal = AbortSignal.any([signal, limite]);
+  }
   const respuesta = await fetch(`${API_URL}${ruta}`, {
-    ...opciones,
-    signal: opciones.signal ?? globalThis.AbortSignal?.timeout?.(10000),
+    ...opcionesFetch,
+    signal: senal,
     headers: {
       "Content-Type": "application/json",
       ...obtenerCabecerasIdentidad(),

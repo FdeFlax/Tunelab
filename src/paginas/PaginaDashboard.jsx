@@ -1,4 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { leerIdentidadApi } from "../servicios/api/clienteApi";
 import {
   MAX_EVENTOS_ALERTA,
   MAX_EVENTOS_INFO,
@@ -183,11 +185,18 @@ function PaginaDashboard({ onAbrirControl, onAbrirRegistro }) {
   const [mostrarVisor3d, setMostrarVisor3d] = useState(false);
   const [pestanaSupervision, setPestanaSupervision] = useState("resumen");
   const { conexion: conexionTunel } = useConexionTunel();
-  const [ultimaMedicionUsuario, setUltimaMedicionUsuario] = useState({
-    cargando: true,
-    datos: null,
-    error: "",
+  const cliente = useQueryClient();
+  const { identificador: usuario, rol } = leerIdentidadApi() || {};
+  const ultimaMedicion = useQuery({
+    queryKey: ["ultima-medicion", usuario, rol],
+    queryFn: ({ signal }) => obtenerUltimaMedicionUsuarioApi(signal),
+    enabled: Boolean(usuario),
   });
+  const ultimaMedicionUsuario = {
+    cargando: ultimaMedicion.isLoading,
+    datos: ultimaMedicion.data ?? null,
+    error: ultimaMedicion.isError ? "Comprueba que el servidor esta disponible." : "",
+  };
   const { estadoTunel } = useTunel();
   const ensayoActivo = obtenerEnsayoActivo(estadoTunel);
   const avisosActivos = contarAlarmasActivas(estadoTunel.alarmas);
@@ -205,43 +214,21 @@ function PaginaDashboard({ onAbrirControl, onAbrirRegistro }) {
   }, []);
 
   useEffect(() => {
-    let activo = true;
-
-    async function cargarUltimaMedicion() {
-      try {
-        const datos = await obtenerUltimaMedicionUsuarioApi();
-        if (activo) {
-          setUltimaMedicionUsuario({ cargando: false, datos, error: "" });
-        }
-      } catch {
-        if (activo) {
-          setUltimaMedicionUsuario({
-            cargando: false,
-            datos: null,
-            error: "Comprueba que el servidor esta disponible.",
-          });
-        }
-      }
+    async function refrescarSiVisible() {
+      if (document.hidden || !usuario) return;
+      const filtro = { queryKey: ["ultima-medicion", usuario, rol] };
+      await cliente.cancelQueries(filtro);
+      await cliente.invalidateQueries(filtro);
     }
 
-    function refrescarSiVisible() {
-      if (!document.hidden) {
-        void cargarUltimaMedicion();
-      }
-    }
-
-    void cargarUltimaMedicion();
     window.addEventListener("focus", refrescarSiVisible);
     window.addEventListener("tunelab:registro-actualizado", refrescarSiVisible);
-    document.addEventListener("visibilitychange", refrescarSiVisible);
 
     return () => {
-      activo = false;
       window.removeEventListener("focus", refrescarSiVisible);
       window.removeEventListener("tunelab:registro-actualizado", refrescarSiVisible);
-      document.removeEventListener("visibilitychange", refrescarSiVisible);
     };
-  }, []);
+  }, [cliente, usuario, rol]);
 
   const datosContexto = [
     {

@@ -1,6 +1,6 @@
-import { isCancelledError, useQuery, useQueryClient } from '@tanstack/react-query';
+import { isCancelledError, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { leerIdentidadApi } from '../servicios/api/clienteApi';
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   asegurarUsuarioApi,
   listarEnsayosApi,
@@ -10,82 +10,77 @@ import {
 import { crearEnsayoDesdeApi } from "../servicios/mediciones/adaptarRegistros";
 
 export function useCatalogoEnsayos({ listarEnsayos, listarMediciones, precargar = false, mensajeError }) {
-  const [ensayos, setEnsayos] = useState([]);
+  const cliente = useQueryClient();
+  const { identificador: usuario, rol } = leerIdentidadApi() || {};
+  const origen = precargar ? 'docente' : 'registro';
+  const clave = ['catalogo-ensayos', usuario, rol, origen];
   const [seleccion, seleccionarEnsayo] = useState(null);
   const [medicionId, seleccionarMedicion] = useState(null);
-  const [porEnsayo, setPorEnsayo] = useState({});
-  const [revision, setRevision] = useState(0);
-  const [cargando, setCargando] = useState(true);
-  const [error, setError] = useState("");
-  const generacion = useRef(0);
-  const cancelarCargas = useCallback(() => { generacion.current++; }, []);
+  const catalogo = useQuery({
+    queryKey: [...clave, 'ensayos'],
+    queryFn: ({ signal }) => listarEnsayos(signal),
+    enabled: Boolean(usuario),
+  });
+  const ensayos = catalogo.data ?? [];
+  const ensayo = ensayos.find(e => e.id === seleccion) || ensayos[0] || null;
 
-  const recargar = useCallback(async ({ mantenerSeleccion = true } = {}) => {
-    const version = ++generacion.current;
-    setCargando(true);
-    try {
-      const lista = await listarEnsayos();
-      if (version !== generacion.current) return;
-      setEnsayos(lista);
-      if (!precargar) setPorEnsayo({});
-      setError("");
-      seleccionarEnsayo(actual => mantenerSeleccion && lista.some(e => e.id === actual) ? actual : lista[0]?.id ?? null);
-      setRevision(actual => actual + 1);
-      if (precargar) {
-        const pares = await Promise.all(lista.map(async e => [e.id, await listarMediciones(e.id).catch(() => [])]));
-        if (version === generacion.current) setPorEnsayo(Object.fromEntries(pares));
-      }
-    } catch {
-      if (version === generacion.current) setError(mensajeError);
-    } finally {
-      if (version === generacion.current) setCargando(false);
-    }
-  }, [listarEnsayos, listarMediciones, mensajeError, precargar]);
+  // Conservar la selección tras una recarga, o elegir el primero si se ha borrado.
+  if (seleccion !== (ensayo?.id ?? null)) {
+    seleccionarEnsayo(ensayo?.id ?? null);
+    seleccionarMedicion(null);
+  }
+
+  // Docente necesita todas las mediciones para buscar; Registro solo las del ensayo abierto.
+  const ensayosConsultados = ensayos.filter(e => precargar || e.id === ensayo?.id);
+  const consultas = useQueries({
+    queries: ensayosConsultados.map(e => ({
+      queryKey: [...clave, 'mediciones', e.id],
+      queryFn: ({ signal }) => listarMediciones(e.id, signal),
+    })),
+  });
+  const porEnsayo = {};
+  const conteos = Object.fromEntries(ensayos.map(e => [e.id, Number(e.total_mediciones || 0)]));
+  ensayosConsultados.forEach((e, indice) => {
+    const lista = consultas[indice].data;
+    porEnsayo[e.id] = lista ?? [];
+    if (lista) conteos[e.id] = lista.length;
+  });
+  const mediciones = porEnsayo[ensayo?.id] ?? [];
+  const medicion = mediciones.find(m => m.id === medicionId) || null;
+
+  const recargar = useCallback(async () => {
+    const filtro = { queryKey: ['catalogo-ensayos', usuario, rol, origen] };
+    await cliente.cancelQueries(filtro);
+    await cliente.invalidateQueries(filtro);
+  }, [cliente, usuario, rol, origen]);
 
   useEffect(() => {
     const refrescar = () => { if (!document.hidden) void recargar(); };
-    void recargar();
     window.addEventListener("focus", refrescar);
     window.addEventListener("tunelab:registro-actualizado", refrescar);
-    document.addEventListener("visibilitychange", refrescar);
     return () => {
-      cancelarCargas();
       window.removeEventListener("focus", refrescar);
       window.removeEventListener("tunelab:registro-actualizado", refrescar);
-      document.removeEventListener("visibilitychange", refrescar);
     };
-  }, [recargar, cancelarCargas]);
-
-  useEffect(() => {
-    if (!seleccion || precargar) return;
-    let vigente = true;
-    listarMediciones(seleccion).then(lista => {
-      if (vigente) setPorEnsayo(actual => ({ ...actual, [seleccion]: lista }));
-    }).catch(() => {
-      if (vigente) setPorEnsayo(actual => ({ ...actual, [seleccion]: [] }));
-    });
-    return () => { vigente = false; };
-  }, [seleccion, revision, precargar, listarMediciones]);
-
-  const ensayo = ensayos.find(e => e.id === seleccion) || null;
-  const mediciones = useMemo(() => ensayo ? porEnsayo[ensayo.id] || [] : [], [ensayo, porEnsayo]);
-  const medicion = mediciones.find(m => m.id === medicionId) || null;
-  const conteos = useMemo(() => Object.fromEntries(ensayos.map(e => [e.id,
-    porEnsayo[e.id]?.length ?? Number(e.total_mediciones || 0),
-  ])), [ensayos, porEnsayo]);
+  }, [recargar]);
 
   function setEnsayoId(id) {
     seleccionarEnsayo(id);
     seleccionarMedicion(null);
   }
 
+  function setEnsayos(cambio) {
+    cliente.setQueryData([...clave, 'ensayos'], cambio);
+  }
+
   function setMediciones(cambio) {
-    setPorEnsayo(actual => ({ ...actual, [seleccion]: typeof cambio === "function" ? cambio(actual[seleccion] || []) : cambio }));
+    cliente.setQueryData([...clave, 'mediciones', ensayo?.id], cambio);
   }
 
   return { ensayos, setEnsayos, ensayo, setEnsayoId, mediciones, setMediciones,
     medicion, medicionId, setMedicionId: seleccionarMedicion, porEnsayo, conteos,
-    error, setError, cargando, recargar, setRevision };
+    error: catalogo.isError ? mensajeError : '',
+    cargando: catalogo.isLoading || (precargar && consultas.some(c => c.isLoading)), recargar };
 }
 
 export function useDetalleMedicion(medicionApiSeleccionada, usaApi = true, cargar = cargarMedicionApiCompleta) {

@@ -1,5 +1,7 @@
 import { Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { leerIdentidadApi } from "../servicios/api/clienteApi";
 import { InformeMedicionComun } from "../components/mediciones/InformeMedicion";
 import {
   borrarEnsayoDocenteApi,
@@ -99,53 +101,42 @@ function PaginaDocente() {
   const ensayoSeleccionadoId = ensayoSeleccionado?.id;
   const [busqueda, setBusqueda] = useState("");
   const [aviso, setAviso] = useState("");
-  const [conexionTunel, setConexionTunel] = useState(null);
+  const cliente = useQueryClient();
+  const { identificador: usuario, rol } = leerIdentidadApi() || {};
+  const conexion = useQuery({
+    queryKey: ["conexion-docente", usuario, rol],
+    queryFn: ({ signal }) => verConexionTunelApi(signal),
+    enabled: Boolean(usuario),
+  });
+  const actividad = useQuery({
+    queryKey: ["historial-docente", usuario, rol],
+    queryFn: ({ signal }) => listarEventosDocenteApi(signal),
+    enabled: Boolean(usuario),
+  });
+  const conexionTunel = conexion.isError ? null : conexion.data;
+  const historial = actividad.isError ? [] : actividad.data ?? [];
   const { medicionApiDetalle: detalleMedicion, cargandoDetalle, errorDetalle } =
     useDetalleMedicion(medicionVista, true, cargarMedicionDocenteCompleta);
-  const [historial, setHistorial] = useState([]);
-
-  async function cargarConexionTunel() {
-    try {
-      const respuesta = await verConexionTunelApi();
-      setConexionTunel(respuesta);
-    } catch {
-      setConexionTunel(null);
-    }
-  }
-
-  async function cargarHistorial() {
-    try {
-      const respuesta = await listarEventosDocenteApi();
-      setHistorial(respuesta);
-    } catch {
-      setHistorial([]);
-    }
-  }
 
   async function desconectarUsuarioTunel() {
     try {
       await desconectarTunelDocenteApi();
-      await cargarConexionTunel();
-      await cargarHistorial();
+      await cliente.cancelQueries({ queryKey: ["conexion-docente", usuario, rol] });
+      await conexion.refetch();
+      await actividad.refetch();
     } catch {
       setAviso("No se ha podido desconectar al usuario");
     }
   }
 
   useEffect(() => {
-    let vigente = true;
-    const leerConexion = () => verConexionTunelApi().then(
-      datos => { if (vigente) setConexionTunel(datos); },
-      () => { if (vigente) setConexionTunel(null); }
-    );
-    void leerConexion();
-    listarEventosDocenteApi().then(
-      datos => { if (vigente) setHistorial(datos); },
-      () => { if (vigente) setHistorial([]); }
-    );
-    const dejarDeEscuchar = escucharEventosTunel(leerConexion);
-    return () => { vigente = false; dejarDeEscuchar(); };
-  }, []);
+    if (!usuario) return;
+    return escucharEventosTunel(async () => {
+      const filtro = { queryKey: ["conexion-docente", usuario, rol] };
+      await cliente.cancelQueries(filtro);
+      await cliente.invalidateQueries(filtro);
+    });
+  }, [cliente, usuario, rol]);
 
   const ensayosFiltrados = useMemo(() => {
     const texto = normalizarTexto(busqueda);
@@ -196,7 +187,7 @@ function PaginaDocente() {
       await borrarEnsayoDocenteApi(ensayo.id);
       setAviso("Ensayo borrado");
       await cargarEnsayos();
-      await cargarHistorial();
+      await actividad.refetch();
     } catch {
       setAviso("No se ha podido borrar el ensayo");
     }
@@ -218,7 +209,7 @@ function PaginaDocente() {
       }
       setAviso("Medicion borrada");
       await cargarEnsayos();
-      await cargarHistorial();
+      await actividad.refetch();
     } catch {
       setAviso("No se ha podido borrar la medicion");
     }

@@ -27,8 +27,8 @@ export function detenerMedicionApi(medicionId) {
   return enviarPost(`/tunel/capturas/${medicionId}/detener`);
 }
 
-export async function verConexionTunelApi() {
-  return pedirApi("/tunel/conexion");
+export async function verConexionTunelApi(signal) {
+  return pedirApi("/tunel/conexion", { signal });
 }
 
 export async function conectarTunelApi() {

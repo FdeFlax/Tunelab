@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { motivoBloqueoMedicion } from "../src/servicios/tunel/estadoTunel.js";
+import { motivoBloqueoMedicion, obtenerEstadoOperativoTunel } from "../src/servicios/tunel/estadoTunel.js";
 
 const ensayo = { mediciones: [] };
 const preparado = {
@@ -33,4 +33,19 @@ test("una ejecución terminada o un error histórico no bloquean una nueva medic
   const tunel = { ...preparado, medActiva: false,
     errorCaptura: "Captura anterior interrumpida" };
   assert.equal(motivoBloqueoMedicion(tunel, ensayo, true), "");
+});
+
+test("los avisos críticos, la comprobación previa y la captura siguen visibles", () => {
+  const estado = { ...preparado, alarmas: [] };
+  assert.equal(obtenerEstadoOperativoTunel(estado).codigo, 'EN_MARCHA');
+  assert.equal(obtenerEstadoOperativoTunel({ ...estado, estadoTunel: 'READY' }).codigo, 'PREPARADO');
+  assert.equal(obtenerEstadoOperativoTunel(estado, { conectado: false }).codigo, 'SIN_CONEXION');
+  assert.equal(obtenerEstadoOperativoTunel(estado, { comprobacionPendiente: true }).codigo, 'COMPROBACION_PENDIENTE');
+  assert.equal(obtenerEstadoOperativoTunel({ ...estado, bloqSeg: true }).codigo, 'COMPROBACION_PENDIENTE');
+  assert.equal(obtenerEstadoOperativoTunel({ ...estado, medActiva: true }).codigo, 'MIDIENDO');
+  const alarma = obtenerEstadoOperativoTunel({ ...estado,
+    alarmas: [{ nivel: 'critica', mensaje: 'Parada de emergencia' }],
+  });
+  assert.equal(alarma.codigo, 'ALARMA');
+  assert.match(alarma.detalle, /critica/);
 });

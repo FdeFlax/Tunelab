@@ -1,8 +1,17 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import test from "node:test";
+import test, { after } from "node:test";
 import vm from "node:vm";
-import * as query from "@tanstack/react-query";
+import { Window } from "happy-dom";
+import * as React from "react";
+
+const window = new Window();
+globalThis.window = window;
+globalThis.document = window.document;
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+const { createRoot } = await import("react-dom/client");
+const query = await import("@tanstack/react-query");
+after(() => window.happyDOM.close());
 
 const pendiente = () => {
   let resolver;
@@ -11,79 +20,36 @@ const pendiente = () => {
 };
 
 async function montar(t, opciones) {
-  const slots = [];
-  let cursor = 0, cambios = false, resultado;
-  const efectos = [];
-  const iguales = (a, b) => a && b && a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
-  const hooks = {
-    useState(inicial) {
-      const indice = cursor++;
-      if (!slots[indice]) slots[indice] = {
-        valor: typeof inicial === "function" ? inicial() : inicial,
-        set: siguiente => {
-          const slot = slots[indice];
-          const valor = typeof siguiente === "function" ? siguiente(slot.valor) : siguiente;
-          if (!Object.is(slot.valor, valor)) { slot.valor = valor; cambios = true; }
-        },
-      };
-      return [slots[indice].valor, slots[indice].set];
-    },
-    useRef(inicial) {
-      const indice = cursor++;
-      return slots[indice] ||= { current: inicial };
-    },
-    useMemo(calcular, deps) {
-      const indice = cursor++;
-      if (!iguales(slots[indice]?.deps, deps)) slots[indice] = { valor: calcular(), deps };
-      return slots[indice].valor;
-    },
-    useCallback(fn, deps) { return hooks.useMemo(() => fn, deps); },
-    useEffect(efecto, deps) {
-      const indice = cursor++;
-      if (!iguales(slots[indice]?.deps, deps)) {
-        efectos.push(() => {
-          slots[indice]?.limpiar?.();
-          slots[indice] = { deps, limpiar: efecto() };
-        });
-      }
-    },
+  let resultado, usuario = "alumno", rol = "alumno";
+  const contexto = vm.createContext({ window, document, console });
+  const servicios = {
+    leerIdentidadApi: () => ({ identificador: usuario, rol }),
+    asegurarUsuarioApi() {}, listarEnsayosApi() {}, listarMedicionesEnsayoApi() {},
+    cargarMedicionApiCompleta() {}, crearEnsayoDesdeApi() {},
   };
-  const contexto = vm.createContext({ window: new EventTarget(), document: new EventTarget(), console });
-  const react = new vm.SyntheticModule(Object.keys(hooks), function () {
-    for (const [nombre, fn] of Object.entries(hooks)) this.setExport(nombre, fn);
-  }, { context: contexto });
-  const nombresServicios = ["asegurarUsuarioApi", "listarEnsayosApi", "listarMedicionesEnsayoApi",
-    "cargarMedicionApiCompleta", "crearEnsayoDesdeApi", "leerIdentidadApi"];
-  const servicios = new vm.SyntheticModule(nombresServicios, function () {
-    for (const nombre of nombresServicios) this.setExport(nombre, () => {
-      throw new Error(`El catálogo debe usar las funciones recibidas: ${nombre}`);
-    });
-  }, { context: contexto });
+  const dependencias = { react: React, "@tanstack/react-query": query };
   const modulo = new vm.SourceTextModule(fs.readFileSync(new URL("../src/logicaPantallas/useEnsayos.js", import.meta.url), "utf8"), { context: contexto });
-  const queryModule = new vm.SyntheticModule(Object.keys(query), function () {
-    for (const [nombre, valor] of Object.entries(query)) this.setExport(nombre, valor);
-  }, { context: contexto });
   await modulo.link(nombre => {
-    if (nombre === "@tanstack/react-query") return queryModule;
-    if (nombre === "../servicios/api/clienteApi") return servicios;
-    if (nombre === "react") return react;
-    if (["../servicios/api/registroApi", "../servicios/mediciones/adaptarRegistros"].includes(nombre)) return servicios;
-    throw new Error(`Importación no prevista: ${nombre}`);
+    const valores = dependencias[nombre] || servicios;
+    return new vm.SyntheticModule(Object.keys(valores), function () {
+      for (const [clave, valor] of Object.entries(valores)) this.setExport(clave, valor);
+    }, { context: contexto });
   });
   await modulo.evaluate();
-  function render() {
-    cursor = 0; cambios = false;
-    resultado = modulo.namespace.useCatalogoEnsayos(opciones);
-    efectos.splice(0).forEach(efecto => efecto());
+  const cliente = new query.QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const contenedor = document.createElement("div"); document.body.append(contenedor);
+  const raiz = createRoot(contenedor);
+  function Prueba() { resultado = modulo.namespace.useCatalogoEnsayos(opciones); return null; }
+  async function render(identificador = usuario, nuevoRol = rol, nuevasOpciones = opciones) {
+    usuario = identificador; rol = nuevoRol; opciones = nuevasOpciones;
+    await React.act(async () => raiz.render(React.createElement(query.QueryClientProvider, { client: cliente }, React.createElement(Prueba))));
+    await actualizar();
   }
-  async function actualizar() {
-    for (let i = 0; i < 12; i++) { await Promise.resolve(); if (cambios) render(); }
-  }
-  const desmontar = () => slots.forEach(slot => slot?.limpiar?.());
-  t.after(desmontar);
-  render();
-  await actualizar();
-  return { leer: () => resultado, actualizar, desmontar };
+  const actualizar = () => React.act(async () => { await new Promise(r => setTimeout(r, 25)); });
+  const desmontar = () => React.act(async () => raiz.unmount());
+  t.after(async () => { await desmontar(); cliente.clear(); contenedor.remove(); });
+  await render();
+  return { leer: () => resultado, actualizar, desmontar, render, cliente };
 }
 
 test("Docente precarga una vez por ensayo y reutiliza la lista al seleccionarlo", async t => {
@@ -94,7 +60,7 @@ test("Docente precarga una vez por ensayo y reutiliza la lista al seleccionarlo"
     precargar: true, mensajeError: "Error",
   });
   assert.deepEqual(llamadas, [1, 2]);
-  vista.leer().setEnsayoId(2);
+  await React.act(async () => vista.leer().setEnsayoId(2));
   await vista.actualizar();
   assert.equal(vista.leer().mediciones[0].id, 20);
   assert.deepEqual(llamadas, [1, 2]);
@@ -107,9 +73,9 @@ test("una respuesta tardía no sustituye las mediciones del ensayo seleccionado"
     listarMediciones: id => id === 1 ? primera.promesa : Promise.resolve([{ id: 20 }]),
     mensajeError: "Error",
   });
-  vista.leer().setEnsayoId(2);
+  await React.act(async () => vista.leer().setEnsayoId(2));
   await vista.actualizar();
-  primera.resolver([{ id: 10 }]);
+  await React.act(async () => primera.resolver([{ id: 10 }]));
   await vista.actualizar();
   assert.equal(vista.leer().ensayo.id, 2);
   assert.equal(vista.leer().mediciones[0].id, 20);
@@ -122,9 +88,9 @@ test("la recarga retira un ensayo eliminado y descarta la respuesta anterior", a
     listarEnsayos: () => ++numero === 1 ? antigua.promesa : Promise.resolve([{ id: 2, total_mediciones: 0 }]),
     listarMediciones: async () => [], mensajeError: "Error",
   });
-  await vista.leer().recargar();
+  await React.act(async () => { await vista.leer().recargar(); });
   await vista.actualizar();
-  antigua.resolver([{ id: 1 }]);
+  await React.act(async () => antigua.resolver([{ id: 1 }]));
   await vista.actualizar();
   assert.equal(vista.leer().ensayos.length, 1);
   assert.equal(vista.leer().ensayo.id, 2);
@@ -138,10 +104,101 @@ test("recargar actualiza los contadores de ensayos visitados anteriormente", asy
     mensajeError: "Error",
   });
   assert.equal(vista.leer().conteos[1], 2);
-  vista.leer().setEnsayoId(2);
+  await React.act(async () => vista.leer().setEnsayoId(2));
   await vista.actualizar();
   total = 1;
-  await vista.leer().recargar();
+  await React.act(async () => { await vista.leer().recargar(); });
   await vista.actualizar();
   assert.equal(vista.leer().conteos[1], 1);
+});
+
+test("mantiene ensayo y medición seleccionados aunque cambie el orden del catálogo", async t => {
+  let lista = [{ id: 1 }, { id: 2 }];
+  const vista = await montar(t, {
+    listarEnsayos: async () => lista,
+    listarMediciones: async id => [{ id: id * 10 }], mensajeError: "Error",
+  });
+  await React.act(async () => vista.leer().setMedicionId(10));
+  lista = [{ id: 2 }, { id: 1 }];
+  await React.act(async () => { await vista.leer().recargar(); });
+  await vista.actualizar();
+  assert.equal(vista.leer().ensayo.id, 1);
+  assert.equal(vista.leer().medicion.id, 10);
+});
+
+test("otro usuario, rol o vista no reutilizan listas con los mismos identificadores", async t => {
+  const original = pendiente();
+  let signalAnterior;
+  const opciones = {
+    listarEnsayos: async () => [{ id: 1 }],
+    listarMediciones: (_id, signal) => { signalAnterior = signal; return original.promesa; },
+    mensajeError: "Error",
+  };
+  const vista = await montar(t, opciones);
+  await vista.render('otro', 'alumno', { ...opciones,
+    listarMediciones: async () => [{ id: 10, nombre: 'Otro usuario' }],
+  });
+  assert.equal(signalAnterior.aborted, true);
+  await React.act(async () => original.resolver([{ id: 10, nombre: 'Usuario anterior' }]));
+  assert.equal(vista.leer().mediciones[0].nombre, 'Otro usuario');
+  await vista.render('otro', 'profesor', { ...opciones,
+    listarMediciones: async () => [{ id: 10, nombre: 'Otro rol' }],
+  });
+  assert.equal(vista.leer().mediciones[0].nombre, 'Otro rol');
+  await vista.render('otro', 'profesor', { ...opciones, precargar: true,
+    listarMediciones: async () => [{ id: 10, nombre: 'Vista docente' }],
+  });
+  assert.equal(vista.leer().mediciones[0].nombre, 'Vista docente');
+});
+
+test("Docente conserva las mediciones de ensayos no seleccionados y las actualiza con el aviso", async t => {
+  let nombre = 'Buscar esta medición';
+  const vista = await montar(t, {
+    listarEnsayos: async () => [{ id: 1 }, { id: 2 }],
+    listarMediciones: async id => [{ id: id * 10, nombre }],
+    precargar: true, mensajeError: 'Error',
+  });
+  assert.equal(vista.leer().ensayo.id, 1);
+  assert.equal(vista.leer().porEnsayo[2][0].nombre, nombre);
+  nombre = 'Nombre actualizado';
+  await React.act(async () => window.dispatchEvent(new window.Event('tunelab:registro-actualizado')));
+  await vista.actualizar();
+  assert.equal(vista.leer().porEnsayo[1][0].nombre, nombre);
+  assert.equal(vista.leer().porEnsayo[2][0].nombre, nombre);
+});
+
+test("un error del catálogo permite reintentar sin reinstanciar el hook", async t => {
+  let fallar = true;
+  const vista = await montar(t, {
+    listarEnsayos: async () => { if (fallar) throw new Error('Sin conexión'); return [{ id: 1 }]; },
+    listarMediciones: async () => [{ id: 10 }], mensajeError: 'Error visible',
+  });
+  assert.equal(vista.leer().error, 'Error visible');
+  fallar = false;
+  await React.act(async () => { await vista.leer().recargar(); });
+  await vista.actualizar();
+  assert.equal(vista.leer().error, '');
+  assert.equal(vista.leer().mediciones[0].id, 10);
+});
+
+test("una petición anterior al borrado no restaura la medición retirada de la caché", async t => {
+  const anterior = pendiente();
+  let veces = 0, signal;
+  const vista = await montar(t, {
+    listarEnsayos: async () => [{ id: 1 }],
+    listarMediciones: (_id, recibido) => {
+      if (++veces === 1) return Promise.resolve([{ id: 10 }, { id: 11 }]);
+      if (veces === 2) { signal = recibido; return anterior.promesa; }
+      return Promise.resolve([{ id: 11 }]);
+    }, mensajeError: 'Error',
+  });
+  await React.act(async () => { void vista.leer().recargar(); });
+  await React.act(async () => {
+    vista.leer().setMediciones(lista => lista.filter(m => m.id !== 10));
+    await vista.leer().recargar();
+  });
+  await vista.actualizar();
+  assert.equal(signal.aborted, true);
+  await React.act(async () => anterior.resolver([{ id: 10 }, { id: 11 }]));
+  assert.deepEqual(Array.from(vista.leer().mediciones, m => m.id), [11]);
 });

@@ -1,21 +1,18 @@
 import { crearEstadoTunelBase, limitarAlarmasPorCategoria } from "./estadoTunel";
 import { crearGestorEnsayos } from "./gestorEnsayos";
-import { calcularMagnitudesDerivadas, calcularCargaAerodinamicaRelativaPct } from "./fichaTunel";
+import { calcularMagnitudesDerivadas } from "./fichaTunel";
 import { crearMedicionDesdeApi, instanteApiMs } from "../mediciones/adaptarRegistros";
 import { leerIdentidadApi } from "../api/clienteApi";
 import { apagarTunelApi, leerMuestrasCapturaApi, verEstadoTunelApi, iniciarMedicionApi, detenerMedicionApi } from "../api/controlApi";
 function estadoInicial() {
   return {
     ...crearEstadoTunelBase(),
-    modoControl: "Control por API",
     estadoTunel: "DESCONECTADO",
     permiteCtrl: false,
     bloqSeg: true,
     capturaApi: null,
     errorCaptura: null,
     lecturasEnVivo: [],
-    ultimaOrden: "Esperando al servidor",
-    daq: "Pendiente de servidor",
     conVariador: "Pendiente de servidor"
   };
 }
@@ -42,8 +39,6 @@ export function crearTunelApi() {
     const hora = new Date().toLocaleTimeString("es-ES");
     publicar({
       ...cambios,
-      ultimaOrden: mensaje,
-      horaUltimaOrden: hora,
       alarmas: limitarAlarmasPorCategoria([{
         id: `api-${Date.now()}`,
         hora,
@@ -70,7 +65,6 @@ export function crearTunelApi() {
       capturaApi: captura,
       medActiva: activa,
       medSeg: registro.durSeg,
-      nombreMedicionActiva: activa ? captura.nombre : null,
       muestrasMedicion: activa ? registro.muestras : [],
       resumenUltMed: activa ? null : {
         ...registro,
@@ -121,9 +115,7 @@ export function crearTunelApi() {
       estadoTunel: datos.encendido ? "RUNNING" : "READY",
       permiteCtrl: true,
       bloqSeg: false,
-      daq: "Simulador del servidor",
       conVariador: "Servidor conectado",
-      estadoVar: datos.encendido ? "En marcha" : "Disponible",
       objPotPct: datos.potencia_objetivo,
       consignaObjetivoPct: datos.potencia_objetivo,
       objVelMs: datos.velocidad_objetivo_ms,
@@ -139,8 +131,6 @@ export function crearTunelApi() {
       caudalM3s: magnitudes.caudalM3s,
       fuenteDatos: datos.fuente,
       fuente: "Simulador del servidor",
-      cargaAerodinamicaRelativaPct: calcularCargaAerodinamicaRelativaPct(datos.velocidad_ms),
-      estabilidadFlujoSeg: datos.estabilidad_segundos,
       flujoEstable: datos.flujo_estable,
       errorCaptura: datos.error_captura || (captura?.estado === "error" ? "Captura interrumpida. Las muestras confirmadas se conservan en Registro." : null),
       ...datosCaptura(),
@@ -163,7 +153,6 @@ export function crearTunelApi() {
           publicar({
             permiteCtrl: false,
             bloqSeg: true,
-            daq: "Servidor no disponible",
             errorCaptura: "Sin enlace con el servidor. Reconectando para recuperar la captura."
           });
         }

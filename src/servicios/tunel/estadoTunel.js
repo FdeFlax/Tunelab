@@ -13,7 +13,6 @@ function crearIdentificador() {
 
 export const MAX_EVENTOS_ALERTA = 30;
 export const MAX_EVENTOS_INFO = 30;
-export const DENSIDAD_AIRE_KG_M3 = FICHA_TUNEL_ACTIVO.ambiente.densidadReferenciaKgM3;
 
 export function crearEvento({ nivel, mensaje, etiqueta }) {
   return {
@@ -52,42 +51,29 @@ export function limitarAlarmasPorCategoria(alarmas) {
 
 export function crearEstadoTunelBase() {
   return {
-    modoControl: "Control por software",
     ensayoActivoId: null,
     ensayos: [],
-    prioridadPanel: "Normal",
     marcaAct: Date.now(),
-    ultimaOrden: "Sistema listo para operar",
-    horaUltimaOrden: crearHoraEvento(),
     estadoTunel: "READY",
-    daq: "DAQ online",
     conVariador: "Variador online",
-    estadoVar: "Disponible",
     permiteCtrl: true,
     bloqSeg: false,
     medActiva: false,
     medSeg: 0,
-    estabilidadFlujoSeg: 0,
     flujoEstable: false,
     muestrasMedicion: [],
-    eventosMedicion: [],
     resumenUltMed: null,
     potPct: 0,
     consignaVariadorPct: 0,
     tempC: FICHA_TUNEL_ACTIVO.simulador.temperaturaInicialC,
     velMs: 0,
     presionPa: 0,
-    densidadKgM3: DENSIDAD_AIRE_KG_M3,
     caudalM3s: 0,
-    caudalM3h: 0,
-    caudalMasicoKgS: 0,
-    reynolds: 0,
     objVelMs: 0,
     objPotPct: 0,
     consignaObjetivoPct: 0,
     frecHz: 0,
     corrA: 0,
-    cargaAerodinamicaRelativaPct: 0,
     rpm: 0,
     tiempoSeg: 0,
     alarmas: [
@@ -179,10 +165,6 @@ export function motivoBloqueoMedicion(tunel, ensayo, puedeOperar) {
   return "";
 }
 
-export function limitarValor(valor, minimo, maximo) {
-  return Math.max(minimo, Math.min(maximo, valor));
-}
-
 export function formatearTiempoFuncionamiento(segundosTotales) {
   const horas = Math.floor(segundosTotales / 3600)
     .toString()
@@ -213,16 +195,10 @@ export function obtenerEstadoOperativoTunel(
   {
     conectado = true,
     comprobacionPendiente = false,
-    apagando = false,
-    mantenimientoRequerido = false,
   } = {}
 ) {
   const alarmas = estadoTunel?.alarmas || [];
   const avisosActivos = contarAlarmasActivas(alarmas);
-  const hayEmergencia = alarmas.some((alarma) => {
-    const texto = `${alarma.etiqueta || ""} ${alarma.mensaje || ""}`.toLowerCase();
-    return alarma.nivel === "critica" && (texto.includes("emergencia") || texto.includes("parada"));
-  });
 
   if (!conectado || estadoTunel?.estadoTunel === "DESCONECTADO") {
     return {
@@ -230,24 +206,6 @@ export function obtenerEstadoOperativoTunel(
       etiqueta: "Sin conectar",
       detalle: "Conecta el tunel para poder operar",
       tono: "gris",
-    };
-  }
-
-  if (mantenimientoRequerido || estadoTunel?.mantenimientoReq) {
-    return {
-      codigo: "MANTENIMIENTO",
-      etiqueta: "Mantenimiento requerido",
-      detalle: "Revisar el equipo antes de continuar",
-      tono: "ambar",
-    };
-  }
-
-  if (estadoTunel?.estadoTunel === "EMERGENCIA" || hayEmergencia) {
-    return {
-      codigo: "EMERGENCIA",
-      etiqueta: "Emergencia",
-      detalle: "Parada o bloqueo critico activo",
-      tono: "rojo",
     };
   }
 
@@ -284,15 +242,6 @@ export function obtenerEstadoOperativoTunel(
       etiqueta: "Midiendo",
       detalle: "Captura de datos en curso",
       tono: "verde",
-    };
-  }
-
-  if (apagando || estadoTunel?.estadoTunel === "PARANDO" || estadoTunel?.estadoTunel === "STOPPING") {
-    return {
-      codigo: "PARANDO",
-      etiqueta: "Parando",
-      detalle: "Deteniendo la turbomaquina de forma controlada",
-      tono: "ambar",
     };
   }
 

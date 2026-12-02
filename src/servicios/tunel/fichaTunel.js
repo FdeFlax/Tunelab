@@ -138,14 +138,6 @@ export function calcularCaudalMaximoM3s(ficha = FICHA_TUNEL_ACTIVO) {
   return calcularCaudalVolumetrico(obtenerAreaSeccionEnsayo(ficha), obtenerVelocidadMaximaCalibrada(ficha));
 }
 
-export function calcularCargaAerodinamicaRelativaPct(velocidadMs, ficha = FICHA_TUNEL_ACTIVO) {
-  const velocidadMaxima = obtenerVelocidadMaximaCalibrada(ficha);
-  const velocidad = limitar(velocidadMs, 0, velocidadMaxima);
-  const cargaRelativa = velocidadMaxima > 0 ? (velocidad / velocidadMaxima) ** 3 : 0;
-
-  return redondear(cargaRelativa * 100, 1);
-}
-
 export function calcularMagnitudesDerivadas({
   velocidadMs,
   ficha = FICHA_TUNEL_ACTIVO,
