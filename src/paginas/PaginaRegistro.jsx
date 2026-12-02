@@ -8,8 +8,8 @@ import { formatearFecha, formatearHora } from "../servicios/formato";
 function PaginaRegistro() {
   const {
     medicionesApi, conteoMedicionesApi, setMedicionApiSeleccionadaId,
-    setRevision, errorDetalle, cargandoDetalle,
-    errorApi, archivosCargados,
+    reintentarDetalle, errorDetalle, cargandoDetalle,
+    errorApi, errorOperacion, archivosCargados,
     setArchivoSeleccionadoId, errorImportacion, importando,
     busquedaEnsayos, setBusquedaEnsayos, busquedaMediciones,
     setBusquedaMediciones, inputArchivoRef, ensayosApiFiltrados,
@@ -56,6 +56,7 @@ function PaginaRegistro() {
           {errorApi ? (
             <p className="reg2errorlinea">No se ha podido conectar con la base de datos.</p>
           ) : null}
+          {errorOperacion && <p className="reg2errorlinea" role="alert">{errorOperacion}</p>}
 
           {errorImportacion ? (
             <article className="reg2evento reg2eventoerror">
@@ -85,8 +86,8 @@ function PaginaRegistro() {
                       <AccionesRegistro
                         nombre="ensayo"
                         mostrarTitulo
-                        onDescargar={(evento) => descargarEnsayoImportadoRegistro(evento, grupo)}
-                        onBorrar={(evento) => borrarEnsayoImportadoRegistro(evento, grupo)}
+                        onDescargar={() => descargarEnsayoImportadoRegistro(grupo)}
+                        onBorrar={() => borrarEnsayoImportadoRegistro(grupo)}
                       />
                     </article>
                   );
@@ -112,8 +113,8 @@ function PaginaRegistro() {
                       <AccionesRegistro
                         nombre="ensayo"
                         mostrarTitulo
-                        onDescargar={(evento) => descargarEnsayoApiRegistro(evento, ensayo)}
-                        onBorrar={(evento) => borrarEnsayoApiRegistro(evento, ensayo)}
+                        onDescargar={() => descargarEnsayoApiRegistro(ensayo)}
+                        onBorrar={() => borrarEnsayoApiRegistro(ensayo)}
                       />
                     </article>
                   );
@@ -185,8 +186,8 @@ function PaginaRegistro() {
                             <AccionesRegistro
                               nombre={medicion.nombre}
                               etiqueta="Acciones de la medicion"
-                              onDescargar={(evento) => descargarMedicionApiRegistro(evento, medicion)}
-                              onBorrar={(evento) => borrarMedicionApiRegistro(evento, medicion)}
+                              onDescargar={() => descargarMedicionApiRegistro(medicion)}
+                              onBorrar={() => borrarMedicionApiRegistro(medicion)}
                             />
                           </article>
                         );
@@ -230,8 +231,8 @@ function PaginaRegistro() {
                         <AccionesRegistro
                           nombre={archivo.medicion.nombre}
                           etiqueta="Acciones de la medicion importada"
-                          onDescargar={(evento) => descargarMedicionImportadaRegistro(evento, archivo)}
-                          onBorrar={(evento) => borrarMedicionImportadaRegistro(evento, archivo)}
+                          onDescargar={() => descargarMedicionImportadaRegistro(archivo)}
+                          onBorrar={() => borrarMedicionImportadaRegistro(archivo)}
                         />
                       </article>
                     );
@@ -251,7 +252,7 @@ function PaginaRegistro() {
       <section className="reg2panel reg2paneldetalle">
         {errorDetalle && usaApi && medicionApiSeleccionada && <div role="alert">
           <p>{errorDetalle}</p>
-          <button type="button" className="reg2boton reg2botonsecundario" onClick={() => setRevision(actual => actual + 1)}>Reintentar carga</button>
+          <button type="button" className="reg2boton reg2botonsecundario" onClick={() => reintentarDetalle()}>Reintentar carga</button>
         </div>}
         <InformeMedicionComun
           cargando={usaApi && Boolean(medicionApiSeleccionada) && cargandoDetalle}

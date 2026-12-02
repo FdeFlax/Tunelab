@@ -42,15 +42,23 @@ class CapturadorTunel:
     @staticmethod
     def cerrar_registro(sesion, medicion, estado=EstadoMedicion.finalizada):
         agregados = sesion.execute(select(
-            func.avg(MuestraMedicion.velocidad_ms), func.max(MuestraMedicion.velocidad_ms),
-            func.min(MuestraMedicion.velocidad_ms), func.avg(MuestraMedicion.temperatura_c),
-            func.avg(MuestraMedicion.potencia_porcentaje),
+            func.avg(MuestraMedicion.velocidad_ms).label("velocidad_media"),
+            func.max(MuestraMedicion.velocidad_ms).label("velocidad_maxima"),
+            func.min(MuestraMedicion.velocidad_ms).label("velocidad_minima"),
+            func.avg(MuestraMedicion.temperatura_c).label("temperatura_media"),
+            func.avg(MuestraMedicion.potencia_porcentaje).label("potencia_media"),
+            func.max(MuestraMedicion.instante).label("ultimo_instante"),
         ).where(MuestraMedicion.medicion_id == medicion.id)).one()
-        (medicion.velocidad_media, medicion.velocidad_maxima, medicion.velocidad_minima,
-         medicion.temperatura_media, medicion.potencia_media) = agregados
+        medicion.velocidad_media = agregados.velocidad_media
+        medicion.velocidad_maxima = agregados.velocidad_maxima
+        medicion.velocidad_minima = agregados.velocidad_minima
+        medicion.temperatura_media = agregados.temperatura_media
+        medicion.potencia_media = agregados.potencia_media
         medicion.estado = estado
-        ultimo_instante = sesion.scalar(select(func.max(MuestraMedicion.instante)).where(MuestraMedicion.medicion_id == medicion.id))
-        medicion.fecha_fin = (ultimo_instante or medicion.fecha_inicio) if estado == EstadoMedicion.error else datetime.utcnow()
+        if estado == EstadoMedicion.error:
+            medicion.fecha_fin = agregados.ultimo_instante or medicion.fecha_inicio
+        else:
+            medicion.fecha_fin = datetime.utcnow()
         medicion.duracion_segundos = max(0, int((medicion.fecha_fin - medicion.fecha_inicio).total_seconds()))
 
     def recuperar_interrumpidas(self):
@@ -96,24 +104,30 @@ class CapturadorTunel:
                             self.cerrar_registro(sesion, medicion, EstadoMedicion.error)
                             self.evento(sesion, medicion, "Captura interrumpida por fallo de almacenamiento; muestras confirmadas conservadas.", "error")
                     self.error_pendiente = None
+                if self.activa_id is None:
+                    return
+
                 terminar = None
-                if self.activa_id is not None:
-                    with self.sesiones.begin() as sesion:
-                        medicion = sesion.get(Medicion, self.activa_id)
-                        if not medicion or medicion.estado != EstadoMedicion.en_curso:
-                            self.controlador.apagar()
-                            self.activa_id = None
-                        else:
-                            propietario = sesion.get(Ensayo, medicion.ensayo_id).usuario_id
-                            self.propietario(sesion, propietario)
-                            if not self.controlador.leer_estado()["encendido"]:
-                                raise RuntimeError("El túnel se ha apagado durante la medición")
-                            muestra = self.controlador.leer_muestra()
-                            muestra.pop("fuente", None)
-                            sesion.add(MuestraMedicion(medicion_id=medicion.id, **muestra))
-                            medicion.duracion_segundos = max(0, int((muestra["instante"] - medicion.fecha_inicio).total_seconds()))
-                            if medicion.duracion_prevista_segundos is not None and medicion.duracion_segundos >= medicion.duracion_prevista_segundos:
-                                terminar = (propietario, medicion.id)
+                with self.sesiones.begin() as sesion:
+                    medicion = sesion.get(Medicion, self.activa_id)
+                    if not medicion or medicion.estado != EstadoMedicion.en_curso:
+                        self.controlador.apagar()
+                        self.activa_id = None
+                        return
+
+                    propietario = sesion.get(Ensayo, medicion.ensayo_id).usuario_id
+                    self.propietario(sesion, propietario)
+                    if not self.controlador.leer_estado()["encendido"]:
+                        raise RuntimeError("El túnel se ha apagado durante la medición")
+                    muestra = self.controlador.leer_muestra()
+                    muestra.pop("fuente", None)
+                    sesion.add(MuestraMedicion(medicion_id=medicion.id, **muestra))
+                    medicion.duracion_segundos = max(0, int((muestra["instante"] - medicion.fecha_inicio).total_seconds()))
+                    if (medicion.duracion_prevista_segundos is not None
+                            and medicion.duracion_segundos >= medicion.duracion_prevista_segundos):
+                        terminar = (propietario, medicion.id)
+
+                # La última muestra debe estar confirmada antes de calcular el resumen.
                 if terminar:
                     self.detener(*terminar, estado_final=EstadoMedicion.finalizada)
             except Exception:
@@ -124,14 +138,22 @@ class CapturadorTunel:
 
     def _estado(self, sesion, usuario_id, captura_id=None):
         estado = self.controlador.leer_estado()
-        medicion = sesion.scalar(select(Medicion).join(Ensayo).where(
+        consulta = select(Medicion).join(Ensayo).where(
             Ensayo.usuario_id == usuario_id, Medicion.captura_clave.is_not(None),
-            Medicion.id == captura_id if captura_id is not None else True,
-        ).order_by(Medicion.id.desc()).limit(1))
-        estado["captura"] = MedicionRespuesta.model_validate(medicion).model_dump() if medicion else None
-        estado["total_muestras"] = sesion.scalar(select(func.count(MuestraMedicion.id)).where(
-            MuestraMedicion.medicion_id == medicion.id)) if medicion else 0
-        estado["error_captura"] = "No se pudo guardar; captura detenida. Recuperando el estado del registro." if self.error_pendiente else None
+        )
+        if captura_id is not None:
+            consulta = consulta.where(Medicion.id == captura_id)
+        medicion = sesion.scalar(consulta.order_by(Medicion.id.desc()).limit(1))
+        if medicion:
+            estado["captura"] = MedicionRespuesta.model_validate(medicion).model_dump()
+            estado["total_muestras"] = sesion.scalar(select(func.count(MuestraMedicion.id)).where(
+                MuestraMedicion.medicion_id == medicion.id))
+        else:
+            estado["captura"] = None
+            estado["total_muestras"] = 0
+        estado["error_captura"] = None
+        if self.error_pendiente:
+            estado["error_captura"] = "No se pudo guardar; captura detenida. Recuperando el estado del registro."
         return estado
 
     def estado(self, usuario_id, captura_id=None):
@@ -144,6 +166,7 @@ class CapturadorTunel:
             identificador = None
             try:
                 with self.sesiones.begin() as sesion:
+                    # Validar la solicitud antes de encender el simulador.
                     ensayo = sesion.get(Ensayo, datos.ensayo_id)
                     if not ensayo or ensayo.usuario_id != usuario_id:
                         raise HTTPException(404, "Ensayo no encontrado")
@@ -168,12 +191,19 @@ class CapturadorTunel:
                     self.controlador.encender(0)
                     estado = self.controlador.aplicar_consigna(datos.consigna)
                     self.controlador.iniciar_medicion()
-                    medicion = Medicion(ensayo_id=ensayo.id, nombre=datos.nombre,
-                        captura_clave=str(datos.clave), estado=EstadoMedicion.en_curso,
-                        fecha_inicio=datetime.utcnow(), duracion_segundos=0,
+                    medicion = Medicion(
+                        ensayo_id=ensayo.id,
+                        nombre=datos.nombre,
+                        captura_clave=str(datos.clave),
+                        estado=EstadoMedicion.en_curso,
+                        fecha_inicio=datetime.utcnow(),
+                        duracion_segundos=0,
                         duracion_prevista_segundos=datos.duracion_segundos,
-                        potencia_objetivo=datos.consigna, velocidad_objetivo=estado["velocidad_objetivo_ms"],
-                        fuente=estado["fuente"], calibracion_version=CALIBRACION["version"])
+                        potencia_objetivo=datos.consigna,
+                        velocidad_objetivo=estado["velocidad_objetivo_ms"],
+                        fuente=estado["fuente"],
+                        calibracion_version=CALIBRACION["version"],
+                    )
                     sesion.add(medicion)
                     sesion.flush()
                     identificador = medicion.id

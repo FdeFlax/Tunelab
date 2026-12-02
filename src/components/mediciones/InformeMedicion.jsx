@@ -35,34 +35,78 @@ export function GraficaMedicion({ titulo, color, unidad = "", datos = VACIO,
     const estilos = getComputedStyle(lienzo.current);
     const resolverColor = valor => valor?.startsWith('var(')
       ? estilos.getPropertyValue(valor.slice(4, -1)).trim() : valor || '#1e506d';
+    const series = grafica.datasets.map(serie => {
+      const colorSerie = resolverColor(serie.borderColor);
+      return { ...serie, borderColor: colorSerie, backgroundColor: colorSerie };
+    });
     const chart = new Chart(lienzo.current, {
       type: 'line',
-      data: { datasets: grafica.datasets.map(d => ({ ...d, borderColor: resolverColor(d.borderColor), backgroundColor: resolverColor(d.borderColor) })) },
+      data: { datasets: series },
       options: {
-        responsive: true, maintainAspectRatio: false, animation: false, parsing: false,
-        color: estilos.color, font: { family: estilos.fontFamily, size: 13 },
-        elements: { line: { borderWidth: 2, tension: 0 }, point: { radius: 0, hoverRadius: 4 } },
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        parsing: false,
+        color: estilos.color,
+        font: { family: estilos.fontFamily, size: 13 },
+        elements: {
+          line: { borderWidth: 2, tension: 0 },
+          point: { radius: 0, hoverRadius: 4 },
+        },
         interaction: { mode: 'nearest', axis: 'x', intersect: false },
         events: interactiva ? ['mousemove', 'mouseout', 'click', 'touchstart', 'touchmove'] : [],
         scales: {
-          x: { type: 'linear', min: 0, grid: { display: false }, ticks: { maxTicksLimit: 6, callback: v => `${numeroInforme(v)} s` } },
-          y: { beginAtZero: yDesdeCero, grid: { display: false }, ticks: { maxTicksLimit: 5, callback: v => numeroInforme(v) } },
+          x: {
+            type: 'linear',
+            min: 0,
+            grid: { display: false },
+            ticks: { maxTicksLimit: 6, callback: v => `${numeroInforme(v)} s` },
+          },
+          y: {
+            beginAtZero: yDesdeCero,
+            grid: { display: false },
+            ticks: { maxTicksLimit: 5, callback: v => numeroInforme(v) },
+          },
         },
         plugins: {
-          tooltip: { enabled: interactiva, callbacks: {
-            title: items => `${numeroInforme(items[0].parsed.x, 2)} s`,
-            label: item => `${item.dataset.label}: ${numeroInforme(item.parsed.y)} ${unidad.trim()}`,
-          } },
-          annotation: { annotations: [
-            ...tramos.map(t => ({ type: 'box', xMin: t.inicio, xMax: t.fin, backgroundColor: '#e4f1e8', borderWidth: 0, drawTime: 'beforeDatasetsDraw', adjustScaleRange: false })),
-            ...marcas.map(m => ({ type: 'line', xMin: m.segundo, xMax: m.segundo, borderColor: '#8799aa', borderWidth: 1, borderDash: [4, 4], adjustScaleRange: false })),
-          ] },
+          tooltip: {
+            enabled: interactiva,
+            callbacks: {
+              title: items => `${numeroInforme(items[0].parsed.x, 2)} s`,
+              label: item => `${item.dataset.label}: ${numeroInforme(item.parsed.y)} ${unidad.trim()}`,
+            },
+          },
+          annotation: {
+            annotations: [
+              ...tramos.map(tramo => ({
+                type: 'box',
+                xMin: tramo.inicio,
+                xMax: tramo.fin,
+                backgroundColor: '#e4f1e8',
+                borderWidth: 0,
+                drawTime: 'beforeDatasetsDraw',
+                adjustScaleRange: false,
+              })),
+              ...marcas.map(marca => ({
+                type: 'line',
+                xMin: marca.segundo,
+                xMax: marca.segundo,
+                borderColor: '#8799aa',
+                borderWidth: 1,
+                borderDash: [4, 4],
+                adjustScaleRange: false,
+              })),
+            ],
+          },
         },
       },
     });
     instancia.current = chart;
     consulta.current = -1;
-    return () => { chart.destroy(); instancia.current = null; };
+    return () => {
+      chart.destroy();
+      instancia.current = null;
+    };
   }, [grafica, yDesdeCero, tramos, marcas, interactiva, unidad]);
 
   function consultarConTeclado(evento) {
@@ -70,16 +114,32 @@ export function GraficaMedicion({ titulo, color, unidad = "", datos = VACIO,
     const puntos = grafica.consultas;
     if (!chart || !puntos.length) return;
     const actual = Math.max(0, consulta.current);
-    const teclas = { ArrowLeft: Math.max(0, actual - 1), ArrowRight: Math.min(puntos.length - 1, actual + 1), Home: 0, End: puntos.length - 1, Escape: -1 };
+    const teclas = {
+      ArrowLeft: Math.max(0, actual - 1),
+      ArrowRight: Math.min(puntos.length - 1, actual + 1),
+      Home: 0,
+      End: puntos.length - 1,
+      Escape: -1,
+    };
     if (!(evento.key in teclas)) return;
     evento.preventDefault();
     consulta.current = teclas[evento.key];
     const punto = puntos[consulta.current];
-    const seleccion = punto ? [{ datasetIndex: punto.datasetIndex, index: punto.index }] : [];
+    const seleccion = [];
+    let posicion = { x: 0, y: 0 };
+    let texto = '';
+    if (punto) {
+      seleccion.push({ datasetIndex: punto.datasetIndex, index: punto.index });
+      posicion = {
+        x: chart.scales.x.getPixelForValue(punto.x),
+        y: chart.scales.y.getPixelForValue(punto.y),
+      };
+      texto = `${numeroInforme(punto.x, 2)} s: ${numeroInforme(punto.y)} ${unidad.trim()}`;
+    }
     chart.setActiveElements(seleccion);
-    chart.tooltip.setActiveElements(seleccion, punto ? { x: chart.scales.x.getPixelForValue(punto.x), y: chart.scales.y.getPixelForValue(punto.y) } : { x: 0, y: 0 });
+    chart.tooltip.setActiveElements(seleccion, posicion);
     chart.update('none');
-    setLectura({ grafica, texto: punto ? `${numeroInforme(punto.x, 2)} s: ${numeroInforme(punto.y)} ${unidad.trim()}` : '' });
+    setLectura({ grafica, texto });
   }
 
   return <article className="analisis-grafica">
@@ -109,6 +169,7 @@ function TablaMuestrasComun({ muestras }) {
   const [pagina, setPagina] = useState(0);
   const paginas = Math.max(1, Math.ceil(muestras.length / 100));
   const actual = Math.min(pagina, paginas - 1);
+  const muestrasPagina = muestras.slice(actual * 100, (actual + 1) * 100);
   return (<>
     <div className="analisis-tabla analisis-muestras" tabIndex={0} role="region" aria-label="Tabla de muestras">
       <table aria-label="Muestras de la medición">
@@ -127,7 +188,7 @@ function TablaMuestrasComun({ muestras }) {
           </tr>
         </thead>
         <tbody>
-          {muestras.slice(actual * 100, (actual + 1) * 100).map((muestra, indice) => (
+          {muestrasPagina.map((muestra, indice) => (
             <tr key={muestra.id || indice}>
               <td>{numeroInforme(muestra.segundo)}</td>
               <td>{numeroInforme(muestra.velMs)}</td>
@@ -169,6 +230,14 @@ function ContenidoInforme({
   const trazas = useMemo(() => crearTrazas(muestras), [muestras]);
   const tramos = useMemo(() => tramosEstables(muestras), [muestras]);
   const marcas = useMemo(() => cambiosConsigna(muestras), [muestras]);
+  let duracionMostrada = '—';
+  if (medicion.duracion) {
+    duracionMostrada = medicion.duracion;
+  } else if (medicion.duracionTexto) {
+    duracionMostrada = medicion.duracionTexto;
+  } else if (medicion.durSeg !== undefined) {
+    duracionMostrada = `${numeroInforme(medicion.durSeg, 1)} s`;
+  }
 
   return (
     <section className="analisis-ui analisis-informe">
@@ -198,7 +267,7 @@ function ContenidoInforme({
             <td>{nombreEnsayo || "—"}</td>
             <td>{medicion.nombre || "—"}</td>
             <td>{consigna}</td>
-            <td>{medicion.duracion || medicion.duracionTexto || (medicion.durSeg !== undefined ? numeroInforme(medicion.durSeg, 1) + " s" : "—")}</td>
+            <td>{duracionMostrada}</td>
             <td>{medicion.muestras?.length || 0}</td>
           </tr></tbody>
         </table>

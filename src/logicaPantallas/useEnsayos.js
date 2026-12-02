@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { isCancelledError, useQuery, useQueryClient } from '@tanstack/react-query';
 import { leerIdentidadApi } from '../servicios/api/clienteApi';
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -90,16 +90,43 @@ export function useCatalogoEnsayos({ listarEnsayos, listarMediciones, precargar 
 
 export function useDetalleMedicion(medicionApiSeleccionada, usaApi = true, cargar = cargarMedicionApiCompleta) {
   const cliente = useQueryClient();
-  const clave = ['detalle-medicion', leerIdentidadApi()?.identificador,
-    cargar === cargarMedicionApiCompleta ? 'registro' : 'docente', medicionApiSeleccionada?.id];
+  const usuario = leerIdentidadApi()?.identificador;
+  const origen = cargar === cargarMedicionApiCompleta ? 'registro' : 'docente';
+
+  function opcionesConsulta(medicion) {
+    return {
+      queryKey: ['detalle-medicion', usuario, origen, medicion?.id],
+      queryFn: ({ signal }) => cargar(medicion, signal),
+    };
+  }
+
   const consulta = useQuery({
-    queryKey: clave,
-    queryFn: ({ signal }) => cargar(medicionApiSeleccionada, signal),
+    ...opcionesConsulta(medicionApiSeleccionada),
     enabled: Boolean(usaApi && medicionApiSeleccionada?.id),
+    // Al seleccionar una descarga recién resuelta, reutilizar esa misma lectura.
+    staleTime: 1000,
   });
+
+  async function cargarDetalle(medicion) {
+    const opciones = { ...opcionesConsulta(medicion), staleTime: 0 };
+    try {
+      return await cliente.fetchQuery(opciones);
+    } catch (error) {
+      if (!isCancelledError(error) || leerIdentidadApi()?.identificador !== usuario) throw error;
+      // Cambiar la selección cancela el informe, pero no la descarga solicitada.
+      return cliente.fetchQuery(opciones);
+    }
+  }
+
+  async function retirarDetalle(medicion) {
+    const filtro = { queryKey: opcionesConsulta(medicion).queryKey, exact: true };
+    await cliente.cancelQueries(filtro);
+    cliente.removeQueries(filtro);
+  }
+
   return {
     medicionApiDetalle: usaApi && medicionApiSeleccionada ? consulta.data ?? null : null,
-    setMedicionApiDetalle: cambio => cliente.setQueryData(clave, cambio),
+    cargarDetalle, retirarDetalle, reintentarDetalle: consulta.refetch,
     errorDetalle: usaApi && medicionApiSeleccionada && consulta.isError ? 'No se han podido cargar las muestras de esta medición.' : '',
     cargandoDetalle: consulta.isLoading,
   };

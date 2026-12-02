@@ -1,10 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import {
   borrarEnsayoApi,
   listarEnsayosApi,
   listarMedicionesEnsayoApi,
   borrarMedicionApi,
-  cargarMedicionApiCompleta,
 } from "../servicios/api/registroApi";
 import { descargarArchivoMed, descargarZipEnsayo } from '../servicios/archivos/medicionArchivo';
 import { crearClaveEnsayoImportado } from '../servicios/archivos/registroAlmacenamiento';
@@ -49,7 +48,7 @@ export default function useRegistro() {
     setEnsayoId: setEnsayoApiSeleccionadoId, mediciones: medicionesGuardadas,
     setMediciones: setMedicionesApi, conteos: conteoMedicionesApi,
     medicionId: medicionApiSeleccionadaId, setMedicionId: setMedicionApiSeleccionadaId,
-    setRevision, error: errorApi, setError: setErrorApi, recargar: cargarEnsayosApi,
+    error: errorApi, recargar: cargarEnsayosApi,
   } = useCatalogoEnsayos({ listarEnsayos: listarEnsayosApi, listarMediciones: listarMedicionesEnsayoApi,
     mensajeError: "No se ha podido conectar con MySQL." });
   const archivos = useArchivosRegistro();
@@ -62,26 +61,21 @@ export default function useRegistro() {
   const [busquedaEnsayos, setBusquedaEnsayos] = useState("");
   const [busquedaMediciones, setBusquedaMediciones] = useState("");
   const [fuenteSeleccionada, setFuenteSeleccionada] = useState("api");
+  const [errorOperacion, setErrorOperacion] = useState("");
   const apiDisponible = !errorApi;
   const usaApi = apiDisponible && fuenteSeleccionada !== "archivo";
-  const medicionesApi = useMemo(
-    () => usaApi && ensayosApi.length ? medicionesGuardadas : [],
-    [usaApi, ensayosApi.length, medicionesGuardadas]
-  );
+  const medicionesApi = usaApi && ensayosApi.length ? medicionesGuardadas : [];
 
   const textoBusquedaEnsayos = busquedaEnsayos.trim().toLocaleLowerCase("es");
-  const ensayosApiFiltrados = useMemo(
-    () => ensayosApi.filter((ensayo) => coincideBusquedaEnsayo(ensayo, textoBusquedaEnsayos)),
-    [ensayosApi, textoBusquedaEnsayos]
+  const ensayosApiFiltrados = ensayosApi.filter(
+    ensayo => coincideBusquedaEnsayo(ensayo, textoBusquedaEnsayos)
   );
-  const ensayosImportadosFiltrados = useMemo(
-    () => ensayosImportados.filter((grupo) => coincideBusquedaEnsayo(grupo.ensayo, textoBusquedaEnsayos)),
-    [ensayosImportados, textoBusquedaEnsayos]
+  const ensayosImportadosFiltrados = ensayosImportados.filter(
+    grupo => coincideBusquedaEnsayo(grupo.ensayo, textoBusquedaEnsayos)
   );
   const textoBusquedaMediciones = busquedaMediciones.trim().toLocaleLowerCase("es");
-  const medicionesApiFiltradas = useMemo(
-    () => medicionesApi.filter((medicion) => coincideBusquedaMedicion(medicion, textoBusquedaMediciones)),
-    [medicionesApi, textoBusquedaMediciones]
+  const medicionesApiFiltradas = medicionesApi.filter(
+    medicion => coincideBusquedaMedicion(medicion, textoBusquedaMediciones)
   );
   const hayEnsayosGuardados = (apiDisponible && ensayosApi.length > 0) || ensayosImportados.length > 0;
   const hayEnsayosVisibles = (apiDisponible && ensayosApiFiltrados.length > 0) || ensayosImportadosFiltrados.length > 0;
@@ -89,26 +83,23 @@ export default function useRegistro() {
   const medicionApiSeleccionada =
     medicionesApi.find((medicion) => medicion.id === medicionApiSeleccionadaId) ||
     null;
-  const medicionesArchivoFiltradas = useMemo(
-    () => (grupoArchivoSeleccionado?.archivos || []).filter((archivo) =>
-      coincideBusquedaMedicion(archivo, textoBusquedaMediciones)
-    ),
-    [grupoArchivoSeleccionado, textoBusquedaMediciones]
+  const medicionesArchivoFiltradas = (grupoArchivoSeleccionado?.archivos || []).filter(
+    archivo => coincideBusquedaMedicion(archivo, textoBusquedaMediciones)
   );
   const ensayoArchivoSeleccionado =
     grupoArchivoSeleccionado?.ensayo || archivoSeleccionado?.ensayo || null;
-  const { medicionApiDetalle, setMedicionApiDetalle, errorDetalle, cargandoDetalle } =
+  const { medicionApiDetalle, cargarDetalle, retirarDetalle, reintentarDetalle, errorDetalle, cargandoDetalle } =
     useDetalleMedicion(medicionApiSeleccionada, usaApi);
   const medicionSeleccionada = usaApi ? medicionApiDetalle : medicionArchivoSeleccionada;
 
   function seleccionarEnsayoApi(idEnsayo) {
     setFuenteSeleccionada("api");
     setEnsayoApiSeleccionadoId(idEnsayo);
-    setMedicionApiSeleccionadaId(null);
-    setMedicionApiDetalle(null);
+    setErrorOperacion("");
   }
 
   function seleccionarEnsayoImportado(grupo) {
+    setErrorOperacion("");
     setFuenteSeleccionada("archivo");
     setGrupoArchivoSeleccionadoId(grupo.id);
     setArchivoSeleccionadoId(null);
@@ -141,24 +132,23 @@ export default function useRegistro() {
     });
   }
 
-  async function descargarMedicionApiRegistro(evento, medicion) {
-    evento.stopPropagation();
+  async function descargarMedicionApiRegistro(medicion) {
+    setErrorOperacion("");
     setMedicionApiSeleccionadaId(medicion.id);
 
     try {
-      const medicionDescarga = await cargarMedicionApiCompleta(medicion);
+      const medicionDescarga = await cargarDetalle(medicion);
       descargarArchivoMed({
         ensayo: ensayoApiSeleccionado,
         medicion: medicionDescarga,
         fuenteTunel: "mysql",
       });
     } catch {
-      setErrorApi("No se ha podido descargar la medicion.");
+      setErrorOperacion("No se ha podido descargar la medicion.");
     }
   }
 
-  function descargarMedicionImportadaRegistro(evento, archivo) {
-    evento.stopPropagation();
+  function descargarMedicionImportadaRegistro(archivo) {
     setArchivoSeleccionadoId(archivo.id);
     descargarArchivoMed({
       ensayo: archivo.ensayo,
@@ -167,30 +157,27 @@ export default function useRegistro() {
     });
   }
 
-  async function borrarMedicionApiRegistro(evento, medicion) {
-    evento.stopPropagation();
-
+  async function borrarMedicionApiRegistro(medicion) {
     const confirmado = window.confirm(
       `Vas a borrar la medicion "${medicion.nombre}". Esta accion no se puede deshacer.`
     );
 
     if (!confirmado) return;
+    setErrorOperacion("");
 
     try {
       await borrarMedicionApi(medicion.id);
+      await retirarDetalle(medicion);
       const restantes = medicionesApi.filter((item) => item.id !== medicion.id);
-      setMedicionesApi(restantes);
+      setMedicionesApi(actuales => actuales.filter(item => item.id !== medicion.id));
       setMedicionApiSeleccionadaId((actual) => (actual === medicion.id ? restantes[0]?.id || null : actual));
-      setMedicionApiDetalle((actual) => (actual?.id === `api-medicion-${medicion.id}` ? null : actual));
       await cargarEnsayosApi();
     } catch {
-      setErrorApi("No se ha podido borrar la medicion.");
+      setErrorOperacion("No se ha podido borrar la medicion.");
     }
   }
 
-  function borrarMedicionImportadaRegistro(evento, archivo) {
-    evento.stopPropagation();
-
+  function borrarMedicionImportadaRegistro(archivo) {
     const confirmado = window.confirm(
       `Vas a quitar la medicion "${archivo.medicion.nombre}" del visor.`
     );
@@ -204,22 +191,21 @@ export default function useRegistro() {
 
   async function borrarMedicionRegistro() {
     if (usaApi && medicionApiSeleccionada?.id) {
-      await borrarMedicionApiRegistro({ stopPropagation: () => {} }, medicionApiSeleccionada);
+      await borrarMedicionApiRegistro(medicionApiSeleccionada);
       return;
     }
 
     if (archivoSeleccionado?.id) {
-      borrarMedicionImportadaRegistro({ stopPropagation: () => {} }, archivoSeleccionado);
+      borrarMedicionImportadaRegistro(archivoSeleccionado);
     }
   }
 
-  async function descargarEnsayoApiRegistro(evento, ensayo) {
-    evento.stopPropagation();
-
+  async function descargarEnsayoApiRegistro(ensayo) {
+    setErrorOperacion("");
     try {
       const mediciones = await listarMedicionesEnsayoApi(ensayo.id);
       const medicionesDetalle = await Promise.all(
-        mediciones.map(medicion => cargarMedicionApiCompleta(medicion))
+        mediciones.map(medicion => cargarDetalle(medicion))
       );
 
       descargarZipEnsayo({
@@ -228,12 +214,11 @@ export default function useRegistro() {
         fuenteTunel: "mysql",
       });
     } catch {
-      setErrorApi("No se ha podido descargar el ensayo.");
+      setErrorOperacion("No se ha podido descargar el ensayo.");
     }
   }
 
-  function descargarEnsayoImportadoRegistro(evento, grupo) {
-    evento.stopPropagation();
+  function descargarEnsayoImportadoRegistro(grupo) {
     descargarZipEnsayo({
       ensayo: grupo.ensayo,
       mediciones: grupo.archivos.map((archivo) => archivo.medicion),
@@ -241,30 +226,24 @@ export default function useRegistro() {
     });
   }
 
-  async function borrarEnsayoApiRegistro(evento, ensayo) {
-    evento.stopPropagation();
-
+  async function borrarEnsayoApiRegistro(ensayo) {
     const confirmado = window.confirm(
       "Vas a borrar el ensayo \"" + ensayo.nombre + "\" y todas sus mediciones. Esta accion no se puede deshacer."
     );
 
     if (!confirmado) return;
+    setErrorOperacion("");
 
     try {
       await borrarEnsayoApi(ensayo.id);
       setEnsayosApi((actuales) => actuales.filter((item) => item.id !== ensayo.id));
-      setMedicionesApi([]);
-      setMedicionApiSeleccionadaId(null);
-      setMedicionApiDetalle(null);
-      await cargarEnsayosApi({ mantenerSeleccion: false });
+      await cargarEnsayosApi();
     } catch {
-      setErrorApi("No se ha podido borrar el ensayo.");
+      setErrorOperacion("No se ha podido borrar el ensayo.");
     }
   }
 
-  function borrarEnsayoImportadoRegistro(evento, grupo) {
-    evento.stopPropagation();
-
+  function borrarEnsayoImportadoRegistro(grupo) {
     const confirmado = window.confirm(
       "Vas a quitar el ensayo importado \"" + grupo.ensayo.nombre + "\" del visor."
     );
@@ -280,8 +259,8 @@ export default function useRegistro() {
 
   return {
     medicionesApi, conteoMedicionesApi, setMedicionApiSeleccionadaId,
-    setRevision, errorDetalle, cargandoDetalle,
-    errorApi, archivosCargados,
+    reintentarDetalle, errorDetalle, cargandoDetalle,
+    errorApi, errorOperacion, archivosCargados,
     setArchivoSeleccionadoId, errorImportacion, importando,
     busquedaEnsayos, setBusquedaEnsayos, busquedaMediciones,
     setBusquedaMediciones, inputArchivoRef, ensayosApiFiltrados,

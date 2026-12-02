@@ -138,6 +138,33 @@ class CapturasTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(estado["captura"]["estado"], "error")
         self.assertEqual(estado["total_muestras"], 1)
 
+    async def test_cierre_interrumpido_usa_la_ultima_muestra_confirmada(self):
+        identificador = await self.preparar()
+        with self.base.sessions.begin() as sesion:
+            medicion = sesion.get(Medicion, identificador)
+            muestra = sesion.scalar(select(MuestraMedicion).where(MuestraMedicion.medicion_id == identificador))
+            muestra.instante = medicion.fecha_inicio + timedelta(seconds=7)
+            muestra.velocidad_ms = 8
+            sesion.flush()
+            self.capturador.cerrar_registro(sesion, medicion, EstadoMedicion.error)
+            self.assertEqual(medicion.fecha_fin, muestra.instante)
+            self.assertEqual(medicion.duracion_segundos, 7)
+            self.assertEqual(medicion.velocidad_media, 8)
+
+    async def test_cierre_interrumpido_sin_muestras_conserva_fecha_de_inicio(self):
+        identificador = await self.preparar()
+        with self.base.sessions.begin() as sesion:
+            medicion = sesion.get(Medicion, identificador)
+            for muestra in sesion.scalars(select(MuestraMedicion).where(MuestraMedicion.medicion_id == identificador)):
+                sesion.delete(muestra)
+            sesion.flush()
+            self.capturador.cerrar_registro(sesion, medicion, EstadoMedicion.error)
+            self.assertEqual(medicion.fecha_fin, medicion.fecha_inicio)
+            self.assertEqual(medicion.duracion_segundos, 0)
+            self.assertIsNone(medicion.velocidad_media)
+            self.assertIsNone(medicion.velocidad_maxima)
+            self.assertIsNone(medicion.velocidad_minima)
+
     async def test_otro_usuario_no_puede_leer_ni_detener_la_captura(self):
         identificador = await self.preparar()
         self.assertEqual((await self.pedir("GET", f"/tunel/capturas/{identificador}/muestras", docente=True))[0], 404)

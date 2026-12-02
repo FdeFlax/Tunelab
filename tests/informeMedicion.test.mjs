@@ -18,10 +18,18 @@ const { createRoot } = await import('react-dom/client');
 after(() => window.happyDOM.close());
 
 const graficas = [];
+const instancias = [];
 class Chart {
   static register() {}
-  constructor(canvas, configuracion) { graficas.push(configuracion); }
-  destroy() {}
+  constructor(canvas, configuracion) {
+    graficas.push(configuracion);
+    instancias.push(this);
+    this.scales = { x: { getPixelForValue: v => v }, y: { getPixelForValue: v => v } };
+    this.tooltip = { setActiveElements: seleccion => { this.tooltipActivo = seleccion; } };
+  }
+  setActiveElements(seleccion) { this.seleccion = seleccion; }
+  update() {}
+  destroy() { this.destruida = true; }
 }
 const contexto = vm.createContext({ console, getComputedStyle: e => window.getComputedStyle(e) });
 const ruta = new URL('../src/components/mediciones/InformeMedicion.jsx', import.meta.url);
@@ -50,6 +58,31 @@ async function montar(t, medicion, onDescargar = () => {}) {
     pulsar: texto => React.act(async () => [...contenedor.querySelectorAll('button')].find(b => b.textContent === texto).click()),
   };
 }
+
+test('el teclado consulta las muestras sin reconstruir la gráfica y Escape limpia el aviso', async t => {
+  const vista = await montar(t, { id: 'teclado', durSeg: 0, muestras: [
+    { segundo: 0, velMs: 1 }, { segundo: 1, velMs: 2 }, { segundo: 2, velMs: 3 },
+  ] });
+  const canvas = vista.contenedor.querySelector('canvas');
+  const aviso = vista.contenedor.querySelector('[aria-live]');
+  const instancia = instancias.at(-1);
+  const total = instancias.length;
+  const pulsar = key => React.act(async () => canvas.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })));
+  await pulsar('Home');
+  assert.match(aviso.textContent, /0 s: 1 m\/s/);
+  await pulsar('ArrowRight');
+  assert.match(aviso.textContent, /1 s: 2 m\/s/);
+  await pulsar('End');
+  await pulsar('ArrowRight');
+  assert.match(aviso.textContent, /2 s: 3 m\/s/);
+  await pulsar('ArrowLeft');
+  assert.equal(instancia.seleccion[0].index, 1);
+  await pulsar('Escape');
+  assert.equal(aviso.textContent, '');
+  assert.equal(instancia.tooltipActivo.length, 0);
+  assert.equal(instancias.length, total);
+  assert.match(vista.contenedor.textContent, /0 s/);
+});
 
 test('el informe muestra todas las muestras y sus consignas, sin pestaña ni filtro por etapas', async t => {
   const medicion = { id: 'captura', nombre: 'Completa', objPotPct: 25, durSeg: 204,

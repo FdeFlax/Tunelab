@@ -34,11 +34,14 @@ export function BusquedaRegistro({ etiqueta, valor, onBuscar, importando, hayArc
 
 export function AccionesRegistro({ nombre, etiqueta, mostrarTitulo = false, onDescargar, onBorrar }) {
   return (
-    <div className="reg2itemacciones" aria-label={etiqueta}>
+    <div className="reg2itemacciones" aria-label={etiqueta} onKeyDown={evento => evento.stopPropagation()}>
       <button
         type="button"
         className="reg2boton reg2botonsecundario botondescargar"
-        onClick={onDescargar}
+        onClick={evento => {
+          evento.stopPropagation();
+          onDescargar(evento);
+        }}
         aria-label={`Descargar ${nombre}`}
         title={mostrarTitulo ? `Descargar ${nombre}` : undefined}
       >
@@ -47,7 +50,10 @@ export function AccionesRegistro({ nombre, etiqueta, mostrarTitulo = false, onDe
       <button
         type="button"
         className="reg2boton reg2botonpeligro botonborrar"
-        onClick={onBorrar}
+        onClick={evento => {
+          evento.stopPropagation();
+          onBorrar(evento);
+        }}
         aria-label={`Borrar ${nombre}`}
         title={mostrarTitulo ? `Borrar ${nombre}` : undefined}
       >
