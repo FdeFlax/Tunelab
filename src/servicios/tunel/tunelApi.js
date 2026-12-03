@@ -1,6 +1,6 @@
 import { crearEstadoTunelBase } from "./estadoTunel";
 import { calcularMagnitudesDerivadas } from "./fichaTunel";
-import { crearMedicionDesdeApi, instanteApiMs } from "../mediciones/adaptarRegistros";
+import { crearMedicionDesdeApi } from "../mediciones/adaptarRegistros";
 import { versionSesionApi } from "../api/clienteApi";
 import { borrarMedicionApi } from "../api/registroApi";
 import { apagarTunelApi, leerMuestrasCapturaApi, verEstadoTunelApi, iniciarMedicionApi, detenerMedicionApi } from "../api/controlApi";
@@ -25,20 +25,7 @@ export function consultaTunel(cliente, clave) {
         muestras = [...muestras, ...pagina];
       }
 
-      const instante = instanteApiMs(datos.actualizado_en);
-      const nuevaMarcha = !anterior?.encendido ||
-        datos.tiempo_funcionamiento_segundos < anterior.tiempo_funcionamiento_segundos;
-      let lecturasEnVivo = datos.encendido && !nuevaMarcha ? anterior.lecturasEnVivo : [];
-      if (datos.encendido && Number.isFinite(instante) && Number.isFinite(datos.velocidad_ms)) {
-        if (instante < (lecturasEnVivo.at(-1)?.instante ?? 0)) lecturasEnVivo = [];
-        if (instante !== lecturasEnVivo.at(-1)?.instante) {
-          lecturasEnVivo = [...lecturasEnVivo, {
-            instante, velMs: datos.velocidad_ms, flujoEstable: datos.flujo_estable,
-            consignaObjetivoPct: datos.potencia_objetivo,
-          }].slice(-300);
-        }
-      }
-      return { ...datos, muestras, lecturasEnVivo };
+      return { ...datos, muestras };
     },
   };
 }
@@ -48,8 +35,7 @@ export function estadoDesdeConsulta(consulta) {
   const estado = {
     ...crearEstadoTunelBase(),
     estadoTunel: "DESCONECTADO", conVariador: "Pendiente de servidor",
-    permiteCtrl: false, bloqSeg: true, capturaApi: null,
-    errorCaptura: null, lecturasEnVivo: [],
+    permiteCtrl: false, capturaApi: null, errorCaptura: null,
   };
   if (datos) {
     const magnitudes = calcularMagnitudesDerivadas({ velocidadMs: datos.velocidad_ms });
@@ -58,14 +44,13 @@ export function estadoDesdeConsulta(consulta) {
     Object.assign(estado, {
       marcaAct: consulta.dataUpdatedAt,
       estadoTunel: datos.encendido ? "RUNNING" : "READY",
-      permiteCtrl: true, bloqSeg: false, conVariador: "Servidor conectado",
+      permiteCtrl: true, conVariador: "Servidor conectado",
       consignaVariadorPct: datos.potencia_aplicada,
       tiempoSeg: datos.tiempo_funcionamiento_segundos ?? 0,
       velMs: datos.velocidad_ms, tempC: datos.temperatura_c,
       frecHz: datos.frecuencia_hz, corrA: datos.corriente_a, rpm: datos.rpm,
       presionPa: magnitudes.presionDinamicaPa, caudalM3s: magnitudes.caudalM3s,
       fuente: "Simulador del servidor", flujoEstable: datos.flujo_estable,
-      lecturasEnVivo: datos.lecturasEnVivo,
       errorCaptura: datos.error_captura || (datos.captura?.estado === "error"
         ? "Captura interrumpida. Las muestras confirmadas se conservan en Registro." : null),
       capturaApi: datos.captura, medActiva, medSeg: medicion?.durSeg ?? 0,
@@ -75,7 +60,7 @@ export function estadoDesdeConsulta(consulta) {
   if (consulta.isError) {
     // Perder la conexión no confirma que la medición se haya detenido.
     estado.permiteCtrl = false;
-    estado.bloqSeg = true;
+    estado.conVariador = "Sin conexión con el servidor";
     estado.errorCaptura = "Sin enlace con el servidor. Reconectando para recuperar la captura.";
   }
   return estado;

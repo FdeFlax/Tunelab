@@ -1,4 +1,4 @@
-.page--control2 :is(.cont2conexion span, .cont2conexion strong, .cont2campoestado span, .cont2campoestado strong, .cont2campo span, .cont2alerta strong, .cont2alertahora, .cont2campo input) {
+.page--control2 :is(.cont2conexion span, .cont2conexion strong, .cont2campoestado span, .cont2campoestado strong, .cont2campo span, .cont2campo input) {
   font-weight: 400;
 }
 
@@ -10,7 +10,7 @@
 
 .cont2grid {
   grid-template-columns: repeat(2,minmax(0,1fr));
-  grid-template-areas: "registro registro""seguridad estado";
+  grid-template-areas: "registro registro""comunicacion estado";
   align-items: stretch;
   display: grid;
   gap: var(--seccion-gap);
@@ -47,8 +47,8 @@
   align-content: start;
 }
 
-.cont2panelseguridad {
-  grid-area: seguridad;
+.cont2panelcomunicacion {
+  grid-area: comunicacion;
 }
 
 .cont2panelestado {
@@ -65,7 +65,7 @@
   display: flex;
 }
 
-.cont2seguridadresumen,
+.cont2comunicacionresumen,
 .cont2tablasistema {
   display: grid;
 }
@@ -76,32 +76,6 @@
   display: grid;
   border: 0;
   padding: 14px;
-}
-
-.cont2alertas {
-  gap: 10px;
-  max-height: 312px;
-  padding-right: 4px;
-  display: grid;
-  overflow-y: auto;
-}
-
-.cont2alerta {
-  border: 1px solid #8297b529;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 18px;
-  display: flex;
-  padding: 12px;
-}
-
-.cont2alerta div {
-  gap: 7px;
-  display: grid;
-}
-
-.cont2alerta strong {
-  line-height: 1.45;
 }
 
 .cont2tablasistema {
@@ -261,7 +235,7 @@
 @media (width<=1180px) {
   .cont2grid {
     grid-template-columns: 1fr;
-    grid-template-areas: "registro""seguridad""estado";
+    grid-template-areas: "registro""comunicacion""estado";
   }
 }
 
@@ -278,8 +252,7 @@
     gap: 24px;
   }
 
-  .cont2panelcabecera,
-  .cont2alerta {
+  .cont2panelcabecera {
     flex-direction: column;
     align-items: flex-start;
   }
@@ -350,12 +323,8 @@
   border-color: #d9a8b1;
 }
 
-.app-shell .cont2alertas::-webkit-scrollbar-thumb {
-  background: #aebdca;
-}
-
 .app-shell .cont2tablasistema>*,
-.app-shell .cont2seguridadresumen>* {
+.app-shell .cont2comunicacionresumen>* {
   background: var(--claro-suave);
   border-color: var(--claro-borde-suave);
   box-shadow: none;
@@ -366,12 +335,11 @@
   border-color: var(--claro-borde);
 }
 
-.app-shell .cont2panelseguridad {
+.app-shell .cont2panelcomunicacion {
   background-color: var(--claro-fondo);
 }
 
-.app-shell .cont2campoestado,
-.app-shell .cont2alerta {
+.app-shell .cont2campoestado {
   background: #f8fafc;
   border-color: #d0dbe5;
 }
@@ -390,13 +358,13 @@
   color: #73502a;
 }
 
-.cont2seguridadresumen,
+.cont2comunicacionresumen,
 .app-shell .page--control2 .cont2tablasistema {
   gap: 8px;
 }
 
 .app-shell .page--control2 .cont2tablasistema .cont2campoestado,
-.app-shell .page--control2 .cont2seguridadresumen>* {
+.app-shell .page--control2 .cont2comunicacionresumen>* {
   background: var(--claro-suave);
   border: 0;
 }
@@ -429,10 +397,6 @@
 .page--control2 .cont2campoestado strong {
   font-size: 18px;
   line-height: 1.18;
-}
-
-.page--control2 span.cont2alertahora {
-  font-size: 10.5px;
 }
 
 .app-shell .page--control2 .cont2popupfondo {

@@ -1,9 +1,8 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
-import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { consultaTunel, estadoDesdeConsulta, ejecutarOrdenTunel } from "../servicios/tunel/tunelApi";
 import { conectarTunelApi, desconectarTunelApi, verConexionTunelApi } from "../servicios/api/controlApi";
 import { leerIdentidadApi, versionSesionApi } from "../servicios/api/clienteApi";
-import { claveCatalogoEnsayos, listarMedicionesEnsayoApi } from "../servicios/api/registroApi";
 import { crearEnsayoDesdeApi } from "../servicios/mediciones/adaptarRegistros";
 import { useEnsayosPersistidos } from "./useEnsayos";
 import useBorradorSincronizado from "./useBorradorSincronizado";
@@ -48,24 +47,7 @@ export function useEstadoTunel() {
 
   const catalogo = useEnsayosPersistidos();
   const guardados = catalogo.data ?? [];
-  const mediciones = useQueries({
-    queries: guardados.map(ensayo => ({
-      queryKey: [...claveCatalogoEnsayos(), "mediciones", ensayo.id],
-      queryFn: ({ signal }) => listarMedicionesEnsayoApi(ensayo.id, signal),
-      staleTime: 30000,
-      refetchOnWindowFocus: "always",
-    })),
-  });
-  const ensayos = guardados.map((ensayo, indice) => {
-    const adaptado = crearEnsayoDesdeApi(ensayo, mediciones[indice].data ?? []);
-    adaptado.medicionesDisponibles = Boolean(mediciones[indice].data);
-    // El informe recién capturado conserva sus muestras completas hasta que se consulte Registro.
-    const resumen = estadoTunel.resumenUltMed;
-    if (resumen && ensayo.id === estadoTunel.capturaApi?.ensayo_id) {
-      adaptado.mediciones = [resumen, ...adaptado.mediciones.filter(m => m.id !== resumen.id)];
-    }
-    return adaptado;
-  });
+  const ensayos = guardados.map(crearEnsayoDesdeApi);
   let ensayoActivoId = estadoTunel.medActiva ? ensayoCapturando : seleccion;
   if (!estadoTunel.medActiva && !ensayos.some(ensayo => ensayo.id === ensayoActivoId)) {
     ensayoActivoId = ensayos[0]?.id ?? null;

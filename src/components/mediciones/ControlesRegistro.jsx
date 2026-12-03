@@ -8,27 +8,16 @@ export function EstadoVacioRegistro2({ texto }) {
   );
 }
 
-export function BusquedaRegistro({ etiqueta, valor, onBuscar, importando, hayArchivos, onCargar, onLimpiar }) {
+export function BusquedaRegistro({ etiqueta, valor, onBuscar }) {
   return (
-    <div className="reg2importador">
-      <input
-        className="reg2buscar"
-        type="search"
-        value={valor}
-        onChange={(evento) => onBuscar(evento.target.value)}
-        placeholder={`${etiqueta}...`}
-        aria-label={etiqueta}
-      />
-      <button type="button" className="reg2boton reg2botonsecundario" onClick={onCargar} disabled={importando}>
-        {importando ? "Importando..." : "Cargar archivo"}
-      </button>
-      {hayArchivos ? (
-        <button type="button" className="reg2boton reg2botonsecundario" onClick={onLimpiar}>
-          Limpiar archivos
-        </button>
-      ) : null}
-      <small className="reg2importadorayuda">Cargar mediciones descargadas</small>
-    </div>
+    <input
+      className="reg2buscar"
+      type="search"
+      value={valor}
+      onChange={(evento) => onBuscar(evento.target.value)}
+      placeholder={`${etiqueta}...`}
+      aria-label={etiqueta}
+    />
   );
 }
 

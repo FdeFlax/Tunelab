@@ -1,6 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import {
-  contarAlarmasActivas,
   formatearTiempoFuncionamiento,
   obtenerEnsayoActivo,
   obtenerEstadoOperativoTunel,
@@ -67,7 +66,7 @@ function PaginaDashboard({ onAbrirControl, onAbrirRegistro }) {
   const { conexion: conexionTunel } = useConexionTunel();
   const { estadoTunel } = useTunel();
   const ensayoActivo = obtenerEnsayoActivo(estadoTunel);
-  const avisosActivos = contarAlarmasActivas(estadoTunel.alarmas);
+  const hayError = !estadoTunel.permiteCtrl || Boolean(estadoTunel.errorCaptura);
   const estadoOperativo = obtenerEstadoOperativoTunel(estadoTunel, { conectado: Boolean(conexionTunel?.usuario || conexionTunel?.conectado) });
 
   useEffect(() => {
@@ -140,10 +139,11 @@ function PaginaDashboard({ onAbrirControl, onAbrirRegistro }) {
       tono: estadoTunel.medActiva ? "verde" : "azul",
     },
     {
-      titulo: "Alarma general",
-      valor: avisosActivos ? `${avisosActivos} avisos` : "Sin avisos",
-      tono: avisosActivos ? "ambar" : "verde",
-      conAviso: avisosActivos > 0,
+      titulo: "Comunicación",
+      valor: estadoTunel.permiteCtrl ? "Servidor conectado" : "Sin comunicación",
+      detalle: estadoTunel.errorCaptura,
+      tono: hayError ? "ambar" : "verde",
+      conAviso: hayError,
     },
   ];
 

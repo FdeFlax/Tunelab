@@ -23,36 +23,6 @@
   display: flex;
 }
 
-.reg2evento {
-  border: 1px solid #8297b529;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 14px;
-  display: flex;
-}
-
-.reg2evento div {
-  gap: 7px;
-  display: grid;
-}
-
-.reg2evento span {
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.reg2evento strong {
-  line-height: 1.45;
-}
-
-.reg2importador {
-  grid-template-columns: minmax(0,1fr) auto;
-  gap: 10px;
-  margin-bottom: 0;
-  display: grid;
-}
-
 .reg2archivooculto {
   display: none;
 }
@@ -70,40 +40,15 @@
   font-weight: 700;
 }
 
-.reg2eventoerror {
-  margin-bottom: 12px;
-}
-
 @media (width<=1180px) {
   .reg2navegador {
     grid-template-columns: 1fr;
   }
 }
 
-@media (width<=820px) {
-  .reg2importador {
-    grid-template-columns: 1fr;
-  }
-
-  .reg2evento {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-}
-
 .app-shell .page--registro2 .reg2navegador .reg2panel,
 .app-shell .page--registro2 .reg2paneldetalle {
   align-content: start;
-}
-
-.app-shell .page--registro2 .reg2importador>button {
-  grid-column: 2;
-}
-
-@media (width<=820px) {
-  .app-shell .page--registro2 .reg2importador>button {
-    grid-column: 1;
-  }
 }
 
 .app-shell .reg2importadorayuda {
@@ -115,18 +60,12 @@
   border-color: var(--claro-borde);
 }
 
-.app-shell .reg2eventoerror {
-  background: #f8e7e8;
-  border-color: #d8a0a5;
-}
-
 .app-shell .reg2panelmediciones,
 .app-shell .reg2panelensayos {
   border-color: var(--claro-borde);
 }
 
-.app-shell .reg2vacio,
-.app-shell .reg2evento {
+.app-shell .reg2vacio {
   border-color: var(--claro-borde-suave);
   background: #f8fafc;
 }

@@ -7,9 +7,7 @@ const FORMATO_MEDICION_TUNELAB = "tunelab.medicion";
 export const VERSION_FORMATO_MEDICION = "1.3";
 
 export const LIMITE_TAMANO_ARCHIVO_MEDICION_BYTES = 32 * 1024 * 1024;
-export const LIMITE_ARCHIVOS_IMPORTACION = 20;
 export const LIMITE_MUESTRAS_MEDICION = 100000;
-export const LIMITE_MUESTRAS_IMPORTADAS = 250000;
 
 const FUENTES_TUNEL_VALIDAS = new Set(["simulado", "real", "desconocida"]);
 const LIMITES_TEXTO = {
@@ -228,23 +226,17 @@ export function descargarZipEnsayo({ ensayo, mediciones = [] }) {
     return false;
   }
 
-  const archivos = [
-    {
-      nombre: "ficha_ensayo.json",
-      contenido: JSON.stringify({ ensayo, totalMediciones: mediciones.length }, null, 2),
-    },
-    ...mediciones.map((medicion, indice) => {
+  const archivos = mediciones.map((medicion, indice) => {
     const documento = crearDocumentoMedicionTunelab({
       ensayo,
       medicion,
     });
     const nombreMedicion = crearNombreArchivoMedicion(documento).replace(/\.json$/i, "");
-      return {
-        nombre: String(indice + 1).padStart(2, "0") + "_" + nombreMedicion + ".json",
-        contenido: JSON.stringify(documento, null, 2),
-      };
-    }),
-  ];
+    return {
+      nombre: String(indice + 1).padStart(2, "0") + "_" + nombreMedicion + ".json",
+      contenido: JSON.stringify(documento, null, 2),
+    };
+  });
   const entradas = Object.fromEntries(archivos.map(({ nombre, contenido }) => [nombre, strToU8(contenido)]));
   const blob = new Blob([zipSync(entradas, { level: 0 })], { type: 'application/zip' });
   return descargarBlob(blob, normalizarNombreArchivo(ensayo.nombre || "ensayo") + ".zip");
@@ -265,7 +257,6 @@ export function normalizarDocumentoMedicionTunelab(documento, nombreArchivo = ""
     : "desconocida";
 
   return {
-    id: `${normalizarNombreArchivo(nombreArchivo || "archivo")}-${exportadoEn || Date.now()}`,
     nombreArchivo: limitarTexto(nombreArchivo, LIMITES_TEXTO.nombreArchivo),
     formato: documento.formato,
     version: documento.version,
@@ -300,11 +291,4 @@ export async function leerArchivoMedicionTunelab(archivo) {
   }
 
   return normalizarDocumentoMedicionTunelab(documento, archivo.name);
-}
-
-export function comprobarCapacidadImportacion(archivos, muestrasNuevas) {
-  const total = archivos.reduce((n, archivo) => n + (archivo.medicion?.muestras?.length || 0), muestrasNuevas);
-  if (total > LIMITE_MUESTRAS_IMPORTADAS) {
-    throw new Error(`El visor admite hasta ${LIMITE_MUESTRAS_IMPORTADAS.toLocaleString("es-ES")} muestras importadas en total. Quita archivos antes de cargar más.`);
-  }
 }

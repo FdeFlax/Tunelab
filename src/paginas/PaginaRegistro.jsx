@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { InformeMedicionComun } from "../components/mediciones/InformeMedicion";
 import { AccionesRegistro, BusquedaRegistro, EstadoVacioRegistro2 } from "../components/mediciones/ControlesRegistro.jsx";
 import useRegistro from "../logicaPantallas/useRegistro.js";
@@ -6,38 +7,49 @@ import { formatearTiempoFuncionamiento } from "../servicios/tunel/estadoTunel";
 import { formatearFecha, formatearHora } from "../servicios/formato";
 
 function PaginaRegistro() {
+  const inputArchivoRef = useRef(null);
   const {
     medicionesApi, conteoMedicionesApi, setMedicionApiSeleccionadaId,
     reintentarDetalle, errorDetalle, cargandoDetalle,
-    errorApi, errorOperacion, archivosCargados,
-    setArchivoSeleccionadoId, errorImportacion, importando,
+    errorApi, errorOperacion, archivoImportado, errorImportacion, importando,
     busquedaEnsayos, setBusquedaEnsayos, busquedaMediciones,
-    setBusquedaMediciones, inputArchivoRef, ensayosApiFiltrados,
-    ensayosImportadosFiltrados, medicionesApiFiltradas, apiDisponible,
+    setBusquedaMediciones, ensayosApiFiltrados, medicionesApiFiltradas, apiDisponible,
     usaApi, hayEnsayosGuardados, hayEnsayosVisibles,
-    ensayoApiSeleccionado, medicionApiSeleccionada, archivoSeleccionado,
-    grupoArchivoSeleccionado, medicionesArchivoFiltradas, ensayoArchivoSeleccionado,
-    medicionSeleccionada, seleccionarEnsayoApi, seleccionarEnsayoImportado,
-    importarArchivos, limpiarArchivos, abrirSelectorArchivo,
-    descargarMedicionRegistro, descargarMedicionApiRegistro, descargarMedicionImportadaRegistro,
-    borrarMedicionApiRegistro, borrarMedicionImportadaRegistro, borrarMedicionRegistro,
-    descargarEnsayoApiRegistro, descargarEnsayoImportadoRegistro, borrarEnsayoApiRegistro,
-    borrarEnsayoImportadoRegistro,
+    ensayoApiSeleccionado, medicionApiSeleccionada,
+    medicionSeleccionada, seleccionarEnsayoApi, importarArchivo, cerrarInformeImportado,
+    descargarMedicionRegistro, descargarMedicionApiRegistro,
+    borrarMedicionApiRegistro, borrarMedicionRegistro,
+    descargarEnsayoApiRegistro, borrarEnsayoApiRegistro,
   } = useRegistro();
 
   return (
     <div className="page page--registro2">
-      <section className="reg2navegador reg2navegadorarchivos">
+      <section className="reg2panel" aria-label="Consulta de un informe descargado">
         <input
           ref={inputArchivoRef}
           className="reg2archivooculto"
           type="file"
           accept=".json,.tunelab.json,application/json"
-          multiple
-          onChange={importarArchivos}
+          onChange={evento => {
+            const archivo = evento.target.files[0];
+            evento.target.value = "";
+            importarArchivo(archivo);
+          }}
           disabled={importando}
         />
+        <div className="analisis-acciones">
+          <button type="button" className="reg2boton reg2botonsecundario" disabled={importando} onClick={() => inputArchivoRef.current?.click()}>
+            {importando ? "Abriendo informe…" : "Abrir informe"}
+          </button>
+          {archivoImportado && <button type="button" className="reg2boton reg2botonsecundario" disabled={importando} onClick={cerrarInformeImportado}>
+            Cerrar informe
+          </button>}
+        </div>
+        {archivoImportado && <p className="reg2importadorayuda">{archivoImportado.nombreArchivo}</p>}
+        {errorImportacion && <p className="reg2errorlinea" role="alert">{errorImportacion}</p>}
+      </section>
 
+      {!archivoImportado && <section className="reg2navegador">
         <div className="reg2panel reg2panelensayos">
           <header className="reg2panelcabecera">
             <h3>Ensayos guardados</h3>
@@ -47,10 +59,6 @@ function PaginaRegistro() {
             etiqueta="Buscar ensayos"
             valor={busquedaEnsayos}
             onBuscar={setBusquedaEnsayos}
-            importando={importando}
-            hayArchivos={archivosCargados.length > 0}
-            onCargar={abrirSelectorArchivo}
-            onLimpiar={limpiarArchivos}
           />
 
           {errorApi ? (
@@ -58,41 +66,9 @@ function PaginaRegistro() {
           ) : null}
           {errorOperacion && <p className="reg2errorlinea" role="alert">{errorOperacion}</p>}
 
-          {errorImportacion ? (
-            <article className="reg2evento reg2eventoerror">
-              <strong>{errorImportacion}</strong>
-            </article>
-          ) : null}
-
           {hayEnsayosVisibles ? (
             <div className="reg2lista reg2listaensayos">
               <div className="lista-scroll-contenido">
-                {ensayosImportadosFiltrados.map((grupo) => {
-                  const esSeleccionado = !usaApi && grupo.id === grupoArchivoSeleccionado?.id;
-
-                  return (
-                    <article
-                      key={"archivo-" + grupo.id}
-                      className={"reg2item reg2itemensayo " + (esSeleccionado ? "reg2itemseleccionado" : "")}
-                      onClick={() => seleccionarEnsayoImportado(grupo)}
-                    >
-                      <strong>{grupo.ensayo.nombre}</strong>
-                      <span className="reg2itemfecha">
-                        {grupo.ensayo.fecha || "—"} · {grupo.ensayo.hora || "—"}
-                      </span>
-                      <span className="reg2itemcodigo">
-                        {grupo.archivos.length} {grupo.archivos.length === 1 ? "medición" : "mediciones"}
-                      </span>
-                      <AccionesRegistro
-                        nombre="ensayo"
-                        mostrarTitulo
-                        onDescargar={() => descargarEnsayoImportadoRegistro(grupo)}
-                        onBorrar={() => borrarEnsayoImportadoRegistro(grupo)}
-                      />
-                    </article>
-                  );
-                })}
-
                 {apiDisponible && ensayosApiFiltrados.map((ensayo) => {
                   const esSeleccionado = usaApi && ensayo.id === ensayoApiSeleccionado?.id;
                   const totalMediciones = conteoMedicionesApi[ensayo.id] ?? ensayo.total_mediciones ?? 0;
@@ -138,27 +114,15 @@ function PaginaRegistro() {
                   : `${medicionesApi.length} mediciones`}
               </span>
             ) : null}
-            {!usaApi && grupoArchivoSeleccionado ? (
-              <span className="reg2panelcontador">
-                {busquedaMediciones.trim()
-                  ? `${medicionesArchivoFiltradas.length} de ${grupoArchivoSeleccionado.archivos.length} mediciones`
-                  : `${grupoArchivoSeleccionado.archivos.length} mediciones`}
-              </span>
-            ) : null}
           </header>
 
           <BusquedaRegistro
             etiqueta="Buscar mediciones"
             valor={busquedaMediciones}
             onBuscar={setBusquedaMediciones}
-            importando={importando}
-            hayArchivos={archivosCargados.length > 0}
-            onCargar={abrirSelectorArchivo}
-            onLimpiar={limpiarArchivos}
           />
 
-          {usaApi ? (
-            ensayoApiSeleccionado ? (
+          {usaApi && ensayoApiSeleccionado ? (
               <>
                 {medicionesApiFiltradas.length ? (
                   <div className="reg2lista reg2listamediciones">
@@ -200,54 +164,11 @@ function PaginaRegistro() {
                     : "Este ensayo existe, pero aun no tiene mediciones guardadas."} />
                 )}
               </>
-            ) : (
-              <EstadoVacioRegistro2 texto="Todavia no hay mediciones guardadas en este ensayo." />
-            )
-          ) : grupoArchivoSeleccionado ? (
-            <>
-              {medicionesArchivoFiltradas.length ? (
-                <div className="reg2lista reg2listamediciones">
-                  <div className="lista-scroll-contenido">
-                    {medicionesArchivoFiltradas.map((archivo) => {
-                    const estaSeleccionada = archivo.id === archivoSeleccionado?.id;
-
-                    return (
-                      <article
-                        key={archivo.id}
-                        className={`reg2item reg2itemmedicion ${estaSeleccionada ? "reg2itemseleccionado" : ""}`}
-                        role="button"
-                        tabIndex={0}
-                        onClick={() => setArchivoSeleccionadoId(archivo.id)}
-                        onKeyDown={(evento) => {
-                          if (evento.key === "Enter" || evento.key === " ") {
-                            setArchivoSeleccionadoId(archivo.id);
-                          }
-                        }}
-                      >
-                        <strong>{archivo.medicion.nombre}</strong>
-                        <span>{archivo.medicion.fecha} - {archivo.medicion.hora}</span>
-                        <span>{archivo.nombreArchivo}</span>
-                        <span>{archivo.medicion.totalMuestras} muestras</span>
-                        <AccionesRegistro
-                          nombre={archivo.medicion.nombre}
-                          etiqueta="Acciones de la medicion importada"
-                          onDescargar={() => descargarMedicionImportadaRegistro(archivo)}
-                          onBorrar={() => borrarMedicionImportadaRegistro(archivo)}
-                        />
-                      </article>
-                    );
-                    })}
-                  </div>
-                </div>
-              ) : (
-                <EstadoVacioRegistro2 texto="No hay mediciones que coincidan con la busqueda." />
-              )}
-            </>
           ) : (
-            <EstadoVacioRegistro2 texto="Carga archivos generados desde Control para ver sus mediciones." />
+            <EstadoVacioRegistro2 texto="Selecciona un ensayo para ver sus mediciones." />
           )}
         </div>
-      </section>
+      </section>}
 
       <section className="reg2panel reg2paneldetalle">
         {errorDetalle && usaApi && medicionApiSeleccionada && <div role="alert">
@@ -255,12 +176,13 @@ function PaginaRegistro() {
           <button type="button" className="reg2boton reg2botonsecundario" onClick={() => reintentarDetalle()}>Reintentar carga</button>
         </div>}
         <InformeMedicionComun
+          key={archivoImportado ? "archivo" : "api"}
           cargando={usaApi && Boolean(medicionApiSeleccionada) && cargandoDetalle}
           medicion={medicionSeleccionada}
-          titulo="Informe de medición"
-          onDescargar={medicionSeleccionada ? descargarMedicionRegistro : null}
-          onBorrar={medicionSeleccionada ? borrarMedicionRegistro : null}
-          nombreEnsayo={(usaApi ? ensayoApiSeleccionado?.nombre : ensayoArchivoSeleccionado?.nombre) || ""}
+          titulo={archivoImportado ? "Informe importado" : "Informe de medición"}
+          onDescargar={usaApi && medicionSeleccionada ? descargarMedicionRegistro : null}
+          onBorrar={usaApi && medicionSeleccionada ? borrarMedicionRegistro : null}
+          nombreEnsayo={(archivoImportado ? archivoImportado.ensayo.nombre : ensayoApiSeleccionado?.nombre) || ""}
         />
       </section>
     </div>

@@ -7,7 +7,6 @@ export function crearEstadoTunelBase() {
     estadoTunel: "READY",
     conVariador: "Variador online",
     permiteCtrl: true,
-    bloqSeg: false,
     medActiva: false,
     medSeg: 0,
     flujoEstable: false,
@@ -21,7 +20,6 @@ export function crearEstadoTunelBase() {
     corrA: 0,
     rpm: 0,
     tiempoSeg: 0,
-    alarmas: [],
   };
 }
 
@@ -42,15 +40,14 @@ export function validarMedicion(datos) {
   return "";
 }
 
-export function motivoBloqueoMedicion(tunel, ensayo, puedeOperar) {
+export function motivoBloqueoMedicion(tunel, ensayo, puedeOperar, totalMediciones) {
   if (!ensayo) return "Selecciona un ensayo antes de medir.";
-  if (ensayo.medicionesDisponibles === false) return "Espera a que se carguen las mediciones del ensayo.";
-  if (!puedeOperar || !tunel.permiteCtrl) return "Conecta el túnel para iniciar la medición.";
-  if (tunel.bloqSeg) return "Revisa los avisos de seguridad antes de medir.";
+  if (!tunel.permiteCtrl) return "Espera a recuperar la conexión con el servidor.";
+  if (!puedeOperar) return "Conecta el túnel para iniciar la medición.";
   if (tunel.medActiva) return "Ya hay una medición en curso.";
   if (!["READY", "RUNNING"].includes(tunel.estadoTunel)) return "El túnel no está disponible para iniciar la medición.";
   const limite = Number(tunel.limitesUso?.medicionesPorEnsayo || 15);
-  if ((ensayo.mediciones?.length || 0) >= limite) return "Este ensayo ha alcanzado el límite de mediciones.";
+  if (totalMediciones >= limite) return "Este ensayo ha alcanzado el límite de mediciones.";
   return "";
 }
 
@@ -73,12 +70,6 @@ export function formatearSegundosDesdeActualizacion(marcaAct) {
   return `${segundos.toFixed(1)} s`;
 }
 
-export function contarAlarmasActivas(alarmas) {
-  return alarmas.filter(
-    (alarma) => alarma.nivel === "advertencia" || alarma.nivel === "critica"
-  ).length;
-}
-
 export function obtenerEstadoOperativoTunel(
   estadoTunel,
   {
@@ -86,33 +77,30 @@ export function obtenerEstadoOperativoTunel(
     comprobacionPendiente = false,
   } = {}
 ) {
-  const alarmas = estadoTunel?.alarmas || [];
-  const avisosActivos = contarAlarmasActivas(alarmas);
-
-  if (!conectado || estadoTunel?.estadoTunel === "DESCONECTADO") {
+  if (!estadoTunel?.permiteCtrl) {
     return {
-      codigo: "SIN_CONEXION",
-      etiqueta: "Sin conectar",
-      detalle: "Conecta el tunel para poder operar",
+      codigo: "SIN_SERVIDOR",
+      etiqueta: "Sin comunicación",
+      detalle: estadoTunel?.errorCaptura || "Esperando conexión con el servidor",
       tono: "gris",
     };
   }
 
-  if (estadoTunel?.bloqSeg) {
+  if (estadoTunel.errorCaptura) {
     return {
-      codigo: "COMPROBACION_PENDIENTE",
-      etiqueta: "Comprobacion pendiente",
-      detalle: "Revisar seguridad antes de operar",
+      codigo: "ERROR_CAPTURA",
+      etiqueta: "Error de captura",
+      detalle: estadoTunel.errorCaptura,
       tono: "ambar",
     };
   }
 
-  if (avisosActivos > 0) {
+  if (!conectado || estadoTunel.estadoTunel === "DESCONECTADO") {
     return {
-      codigo: "ALARMA",
-      etiqueta: "Error / alarma",
-      detalle: resumirAlarmas(alarmas),
-      tono: "ambar",
+      codigo: "SIN_CONEXION",
+      etiqueta: "Sin conectar",
+      detalle: "Conecta el túnel para poder operar",
+      tono: "gris",
     };
   }
 
@@ -158,26 +146,4 @@ export function obtenerEstadoOperativoTunel(
     detalle: "Sistema conectado, pendiente de preparacion",
     tono: "azul",
   };
-}
-export function resumirAlarmas(alarmas) {
-  const advertencias = alarmas.filter((alarma) => alarma.nivel === "advertencia").length;
-  const criticas = alarmas.filter((alarma) => alarma.nivel === "critica").length;
-
-  if (!advertencias && !criticas) {
-    return "Sin avisos";
-  }
-
-  const partes = [];
-
-  if (advertencias) {
-    partes.push(
-      `${advertencias} advertencia${advertencias === 1 ? "" : "s"}`
-    );
-  }
-
-  if (criticas) {
-    partes.push(`${criticas} critica${criticas === 1 ? "" : "s"}`);
-  }
-
-  return partes.join(", ");
 }

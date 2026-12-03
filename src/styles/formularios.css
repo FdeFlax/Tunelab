@@ -44,12 +44,6 @@
   opacity: .58;
 }
 
-.app-shell .page--control2 .cont2checkitem:has(input:checked) {
-  color: #27573a;
-  background: #edf7ef;
-  border-color: #a9cdb2;
-}
-
 .app-shell .page--control2 .cont2checkitem:has(input:focus-visible) {
   outline-offset: 2px;
   outline: 2px solid #80aa90;
@@ -170,10 +164,6 @@
   background: #fff;
   align-self: center;
   padding: 10px 12px;
-}
-
-.reg2importador input[type=file] {
-  display: none;
 }
 
 .app-shell .page--registro2 .reg2buscar {
@@ -343,10 +333,6 @@
   width: 100%;
 }
 
-.app-shell .page--registro2 .reg2importador>.reg2boton {
-  min-width: 145px;
-}
-
 .app-shell .page--docente .docbtn {
   background: var(--claro-fondo);
   border-color: var(--control-borde);
@@ -386,7 +372,7 @@
   min-width: 32px;
 }
 
-:is(.botondescargar, .botonborrar, .reg2importador .reg2boton) {
+:is(.botondescargar, .botonborrar) {
   place-items: center;
   display: inline-grid;
 }

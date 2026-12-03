@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { claveCatalogoEnsayos, listarMedicionesEnsayoApi } from "../../servicios/api/registroApi";
 import { formatearTiempoFuncionamiento as fmtTiempo, motivoBloqueoMedicion, validarMedicion } from "../../servicios/tunel/estadoTunel";
 
 const MEDICION_INICIAL = { nombre: "", consigna: 25, duracion_segundos: 20 };
@@ -36,6 +38,14 @@ export default function RegistroMedicion(props) {
 }
 
 function FormularioMedicion({ ensayo, tunel, acciones, puedeOperar, onSolicitarInicio, comprobacionPendiente }) {
+  const consultaMediciones = useQuery({
+    queryKey: [...claveCatalogoEnsayos(), "mediciones", ensayo?.apiId],
+    queryFn: ({ signal }) => listarMedicionesEnsayoApi(ensayo.apiId, signal),
+    enabled: Boolean(ensayo?.apiId),
+    staleTime: 30000,
+    refetchOnWindowFocus: "always",
+  });
+  const mediciones = consultaMediciones.data ?? [];
   const [formulario, setFormulario] = useState(MEDICION_INICIAL);
   const [ocupado, setOcupado] = useState("");
   const [error, setError] = useState("");
@@ -46,7 +56,13 @@ function FormularioMedicion({ ensayo, tunel, acciones, puedeOperar, onSolicitarI
     nombre: captura.nombre, consigna: captura.potencia_objetivo,
     duracion_segundos: captura.duracion_prevista_segundos,
   } : formulario;
-  const motivo = motivoBloqueoMedicion(tunel, ensayo, puedeOperar) || validarMedicion(formulario);
+  let motivo = motivoBloqueoMedicion(tunel, ensayo, puedeOperar, mediciones.length);
+  if (!motivo && !consultaMediciones.isSuccess) {
+    motivo = consultaMediciones.isError
+      ? "No se han podido consultar las mediciones del ensayo."
+      : "Espera a que se carguen las mediciones del ensayo.";
+  }
+  if (!motivo) motivo = validarMedicion(formulario);
 
   function cambiar(campo, valor) {
     setFormulario(actual => ({ ...actual, [campo]: campo === "nombre" || valor === "" ? valor : Number(valor) }));
@@ -56,7 +72,7 @@ function FormularioMedicion({ ensayo, tunel, acciones, puedeOperar, onSolicitarI
   function iniciar() {
     if (bloqueado || motivo) return;
     const normalizar = nombre => String(nombre || "").trim().replace(/\s+/g, " ").toLowerCase();
-    if (ensayo.mediciones?.some(m => normalizar(m.nombre) === normalizar(formulario.nombre))) {
+    if (mediciones.some(m => normalizar(m.nombre) === normalizar(formulario.nombre))) {
       setError("Ya existe una medición con ese nombre en este ensayo. Elige otro nombre.");
       return;
     }
@@ -97,6 +113,11 @@ function FormularioMedicion({ ensayo, tunel, acciones, puedeOperar, onSolicitarI
         <span>{fmtTiempo(tunel.medSeg || 0)} / {fmtTiempo(datos.duracion_segundos || 0)}</span>
       </div>}
       {error && <p role="alert">{error}</p>}
+      {consultaMediciones.isError && <div role="alert">
+        <p>No se han podido consultar las mediciones del ensayo.</p>
+        <button type="button" className="cont2boton cont2botonsecundario"
+          disabled={consultaMediciones.isFetching} onClick={() => consultaMediciones.refetch()}>Reintentar carga</button>
+      </div>}
       <BotonMedicion {...{ tunel, puedeOperar, ocupado, motivo }}
         bloqueado={bloqueado || Boolean(motivo)} onIniciar={iniciar} onDetener={detener} />
     </form>

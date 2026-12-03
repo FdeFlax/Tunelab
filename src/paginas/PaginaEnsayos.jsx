@@ -229,7 +229,7 @@ function PaginaEnsayos({ onAbrirControl, onCrearEnsayo }) {
                 </div>
                 <div>
                   <span>Mediciones</span>
-                  <strong>{ensayoActivo.mediciones?.length || 0}</strong>
+                  <strong>{ensayoActivo.totalMediciones}</strong>
                 </div>
               </div>
 
@@ -293,7 +293,7 @@ function PaginaEnsayos({ onAbrirControl, onCrearEnsayo }) {
                       <td className="ens2tablanombre">{ensayo.nombre}</td>
                       <td className="ens2tablaobjetivo">{ensayo.objetivo || "—"}</td>
                       <td>{ensayo.fecha}{ensayo.hora ? ` · ${ensayo.hora}` : ""}</td>
-                      <td className="ens2tablamediciones">{ensayo.mediciones?.length || 0}</td>
+                      <td className="ens2tablamediciones">{ensayo.totalMediciones}</td>
                       <td>
                         <div className="ens2tablaacciones">
                           <button

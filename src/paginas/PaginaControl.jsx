@@ -3,7 +3,7 @@ import { useMutation } from "@tanstack/react-query";
 import RegistroMedicion from "../components/control/RegistroMedicion";
 import {
   PanelEstadoSistemaControl,
-  PanelSeguridadControl,
+  PanelComunicacionControl,
   RecapMedicionControl,
 } from "../components/control/PanelesControl";
 import {
@@ -11,7 +11,6 @@ import {
   formatearTiempoFuncionamiento as fmtTiempo,
   obtenerEnsayoActivo as getEnsayoActivo,
   obtenerEstadoOperativoTunel,
-  resumirAlarmas as resumenAlarmas,
 } from "../servicios/tunel/estadoTunel";
 import { descargarArchivoMed } from "../servicios/archivos/medicionArchivo";
 import { formatearNumero } from "../servicios/formato";
@@ -172,13 +171,7 @@ function PaginaControl() {
       <div className="cont2grid">
         <RegistroMedicion {...{ ensayo, tunel, acciones, puedeOperar, comprobacionPendiente }}
           onSolicitarInicio={solicitarInicioMedicion} />
-        <PanelSeguridadControl
-          estadoTunel={tunel}
-          resumenAlarmas={resumenAlarmas(tunel.alarmas)}
-          alertasRec={tunel.alarmas
-            .filter((evento) => evento.nivel === "advertencia" || evento.nivel === "critica")
-            .slice(0, 4)}
-        />
+        <PanelComunicacionControl estadoTunel={tunel} />
         <PanelEstadoSistemaControl datosSistema={datosSistema(tunel, fuente)} />
       </div>
 

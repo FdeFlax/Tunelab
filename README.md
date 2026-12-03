@@ -7,12 +7,14 @@ Utiliza React y Vite en el frontend, FastAPI en el backend y MySQL para guardar 
 ## Funciones principales
 
 - Crear y editar ensayos; registrar mediciones con una consigna y una duración.
-- Consultar gráficas y muestras; exportar mediciones en JSON o agrupadas en ZIP e importar los JSON para consultarlos.
+- Consultar gráficas y muestras; exportar mediciones en JSON o agrupadas en ZIP y abrir un informe JSON cada vez.
 - Inspeccionar el modelo 3D del túnel y sus puntos de interés.
 - Importar un GLB, ajustar su tamaño y la consigna, y consultar tres cortes del flujo calculado.
 - Supervisar ensayos y ocupación del simulador desde la vista docente.
 
 Los informes muestran las muestras y estadísticas de la medición completa. Si las muestras registran varias consignas, el informe lo indica. Los intervalos sin datos siguen apareciendo separados en las gráficas. La importación admite únicamente el formato `tunelab.medicion` versión `1.3`, con el identificador del ensayo y sus muestras originales; no se convierten archivos de versiones anteriores. Se conservan el estado y las fechas de la medición, sin un historial de mensajes de actividad en MySQL ni en los JSON exportados.
+
+En Registro, «Abrir informe» permite consultar un JSON descargado sin necesitar conexión con MySQL. Abrir otro archivo sustituye al anterior y «Cerrar informe» devuelve a los registros del servidor. El informe importado no se guarda en MySQL ni se conserva al salir de Registro o recargar la página. Los ZIP se extraen para abrir sus mediciones JSON individualmente.
 
 ## Instalación y arranque
 

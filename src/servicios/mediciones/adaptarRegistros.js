@@ -98,7 +98,7 @@ export function crearDetalleMedicionDocente(medicion, muestrasApi = []) {
   return convertirMedicion(medicion, muestrasApi, true);
 }
 
-export function crearEnsayoDesdeApi(ensayo, mediciones = []) {
+export function crearEnsayoDesdeApi(ensayo) {
   return {
     id: `api-ensayo-${ensayo.id}`,
     apiId: ensayo.id,
@@ -107,7 +107,7 @@ export function crearEnsayoDesdeApi(ensayo, mediciones = []) {
     descripcion: ensayo.descripcion || '',
     fecha: formatearFecha(ensayo.creado_en),
     hora: formatearHora(ensayo.creado_en),
-    estado: mediciones.length ? 'Con mediciones' : 'Preparado',
-    mediciones: mediciones.map(medicion => crearMedicionDesdeApi(medicion)),
+    estado: ensayo.total_mediciones > 0 ? 'Con mediciones' : 'Preparado',
+    totalMediciones: ensayo.total_mediciones ?? 0,
   };
 }

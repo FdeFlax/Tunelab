@@ -22,46 +22,26 @@ function CabeceraPanel({ titulo }) {
   );
 }
 
-function Alerta({ alerta }) {
-  const claseNivel = "lista-alarmas-nivel lista-alarmas-nivel--" + alerta.nivel;
-
-  return (
-    <article className="cont2alerta">
-      <div>
-        <span className="cont2alertahora">{alerta.hora}</span>
-        <strong>{alerta.mensaje}</strong>
-      </div>
-      <span className={claseNivel}>{alerta.etiqueta}</span>
-    </article>
-  );
-}
-
-export function PanelSeguridadControl({ estadoTunel: tunel, resumenAlarmas, alertasRec }) {
-  let textoInterbloqueo = "Libre para operar";
-  let contenidoAlertas = null;
-
-  if (tunel.bloqSeg) {
-    textoInterbloqueo = "Revisar sistema";
-  }
-
-  if (alertasRec.length > 0) {
-    contenidoAlertas = alertasRec.map((alerta) => (
-      <Alerta key={alerta.id} alerta={alerta} />
-    ));
+export function PanelComunicacionControl({ estadoTunel: tunel }) {
+  let captura = "Sin captura activa";
+  if (!tunel.permiteCtrl) {
+    captura = "Sin información actualizada";
+  } else if (tunel.errorCaptura) {
+    captura = "Error de captura";
+  } else if (tunel.medActiva) {
+    captura = "En curso";
   }
 
   return (
-    <section className="cont2panel cont2panelseguridad">
+    <section className="cont2panel cont2panelcomunicacion">
       <CabeceraPanel
-        titulo="Seguridad"
+        titulo="Comunicación y captura"
       />
 
-      <div className="cont2seguridadresumen">
-        <Dato etiqueta="Seguridad general" valor={resumenAlarmas} />
-        <Dato etiqueta="Interbloqueo" valor={textoInterbloqueo} />
+      <div className="cont2comunicacionresumen">
+        <Dato etiqueta="Servidor" valor={tunel.permiteCtrl ? "Conectado" : "Sin comunicación"} />
+        <Dato etiqueta="Captura" valor={captura} />
       </div>
-
-      {contenidoAlertas && <div className="cont2alertas">{contenidoAlertas}</div>}
     </section>
   );
 }
