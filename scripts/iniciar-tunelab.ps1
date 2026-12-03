@@ -23,42 +23,32 @@ function Test-Puerto([string]$servidor, [int]$puerto) {
     finally { $cliente.Dispose() }
 }
 
-function Leer-JsonHttp([string]$url) {
+function Leer-RespuestaHttp([string]$url) {
     try {
-        $respuesta = Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 5
-        return $respuesta.Content | ConvertFrom-Json
+        return Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 5
     } catch {
         # PowerShell 5.1 lanza una excepcion tambien para los 503 con diagnostico.
         $respuesta = $_.Exception.Response
         if ($respuesta -and $respuesta.StatusCode -eq 503) {
             $lector = [System.IO.StreamReader]::new($respuesta.GetResponseStream())
-            try { return $lector.ReadToEnd() | ConvertFrom-Json } catch { return $null }
+            try { return [pscustomobject]@{ StatusCode = 503; Content = $lector.ReadToEnd() } }
             finally { $lector.Dispose() }
         }
         return $null
     }
 }
 
-function Test-Identidad($respuesta, [string]$instalacion) {
-    return $respuesta -and $respuesta.protocolo -eq 'tunelab-local-v1' -and $respuesta.instalacion -eq $instalacion
-}
-
-function Test-AccesoLocal([string]$url) {
-    try {
-        $respuesta = Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 5 -Headers @{ 'X-Usuario-Uacloud' = 'alu_demo' }
-        $usuarios = @($respuesta.Content | ConvertFrom-Json)
-        return $respuesta.StatusCode -eq 200 -and $usuarios.Count -eq 1 -and $usuarios[0].identificador_uacloud -eq 'alu_demo'
-    } catch { return $false }
-}
-
-function Obtener-ProblemaApi($respuesta, [string]$instalacion) {
-    if (-not (Test-Identidad $respuesta $instalacion)) { return 'La API de esta carpeta no responde con la comprobacion actual. Si 8010 ya esta ocupado, comprueba si sigue abierta una version anterior y reiniciala al terminar los ensayos.' }
-    if ($respuesta.base_datos.estado -ne 'ok') {
-        if ($respuesta.base_datos.detalle) { return $respuesta.base_datos.detalle }
+function Obtener-ProblemaApi($respuesta) {
+    if (-not $respuesta) { return 'La API no responde en el puerto 8010. Consulta backend-error.log.' }
+    try { $datos = $respuesta.Content | ConvertFrom-Json }
+    catch { return 'La API no devuelve un estado valido. Consulta backend-error.log.' }
+    if ($datos.base_datos.estado -ne 'ok') {
+        if ($datos.base_datos.detalle) { return $datos.base_datos.detalle }
         return 'El servidor no confirma la disponibilidad de la base de datos.'
     }
-    if ($respuesta.base_datos.esquema -ne 'actualizado') { return 'Hay migraciones pendientes. Cierra la API al terminar los ensayos y vuelve a lanzar Tunelab para aplicarlas.' }
-    if ($respuesta.controlador -ne 'listo' -or $respuesta.estado -ne 'listo') { return 'El proceso de captura no esta disponible. Consulta backend-error.log y reinicia la API al terminar los ensayos.' }
+    if ($datos.base_datos.esquema -ne 'actualizado') { return 'Hay migraciones pendientes. Cierra la API al terminar los ensayos y vuelve a lanzar Tunelab para aplicarlas.' }
+    if (-not $datos.acceso_local -or -not $datos.origen_local) { return 'El acceso demo local esta bloqueado. Revisa ENTORNO, AUTENTICACION_MODO y CORS_ORIGINS en backend/.env.' }
+    if ($respuesta.StatusCode -ne 200 -or $datos.estado -ne 'listo') { return 'El proceso de captura no esta disponible. Consulta backend-error.log y reinicia la API al terminar los ensayos.' }
     return $null
 }
 
@@ -85,8 +75,8 @@ function Esperar-Servidor([string]$url, $proceso, [string]$registroError) {
     $limite = (Get-Date).AddSeconds(40)
     do {
         if ($proceso.HasExited) { throw "El proceso se ha cerrado antes de arrancar. Consulta $registroError." }
-        $respuesta = Leer-JsonHttp $url
-        if ($respuesta) { return $respuesta }
+        $respuesta = Leer-RespuestaHttp $url
+        if ($respuesta -and -not $proceso.HasExited) { return $respuesta }
         Start-Sleep -Milliseconds 500
     } while ((Get-Date) -lt $limite)
     throw "El servidor no responde a tiempo. Consulta $registroError. No vuelvas a abrir otras copias sin revisar el error."
@@ -95,6 +85,8 @@ function Esperar-Servidor([string]$url, $proceso, [string]$registroError) {
 $mutex = [System.Threading.Mutex]::new($false, 'Local\Tunelab-arranque-local')
 $bloqueado = $false
 $codigoSalida = 0
+$procesoApi = $null
+$procesoWeb = $null
 try {
     try { $bloqueado = $mutex.WaitOne(0) }
     catch [System.Threading.AbandonedMutexException] { $bloqueado = $true }
@@ -111,18 +103,25 @@ try {
     $config = Ejecutar-Json $python @('-m', 'app.diagnostico', '--configuracion') $backend
     if ($config.estado -ne 'ok') { throw $config.detalle }
     if ($config.motor -ne 'mysql') { throw 'Este lanzador necesita MySQL configurado en DATABASE_URL (backend/.env).' }
+    if (-not $config.acceso_local -or -not $config.origen_local) { throw 'El acceso demo local esta bloqueado. Revisa ENTORNO, AUTENTICACION_MODO y CORS_ORIGINS en backend/.env.' }
     $webConfig = Ejecutar-Json $node @((Join-Path $raiz 'scripts\comprobar-frontend.mjs')) $raiz
     if ($webConfig.estado -ne 'ok') { throw $webConfig.detalle }
     Escribir-Estado 'OK' 'Dependencias y configuracion leidas.'
 
+    if (-not $Diagnostico) {
+        foreach ($puerto in @(8010, 5173)) {
+            if (Test-Puerto '127.0.0.1' $puerto) { throw "El puerto $puerto esta ocupado. Si Tunelab ya funciona, abre $urlWeb. Para reiniciarlo, termina las mediciones y cierra sus servidores primero." }
+        }
+    }
     $bd = Ejecutar-Json $python @('-m', 'app.diagnostico') $backend
     if ($bd.estado -ne 'ok') {
         Escribir-Estado 'ERROR' $bd.detalle
         if (-not $Diagnostico) { throw 'La base de datos no esta lista. Inicia MySQL por separado y revisa backend/.env antes de volver a abrir Tunelab.' }
     } else { Escribir-Estado 'OK' "MySQL admite consultas. Esquema: $($bd.esquema)." }
 
-    $api = Leer-JsonHttp $urlApi
-    if (-not $Diagnostico -and -not (Test-Puerto '127.0.0.1' 8010)) {
+    if ($Diagnostico) {
+        $api = Leer-RespuestaHttp $urlApi
+    } else {
         Escribir-Estado '...' 'Aplicando migraciones pendientes...'
         $migracion = Start-Process -FilePath $python -ArgumentList '-m', 'alembic', 'upgrade', 'head' `
             -WorkingDirectory $backend -WindowStyle Hidden -Wait -PassThru `
@@ -135,33 +134,28 @@ try {
             -RedirectStandardOutput (Join-Path $logs 'backend.log') -RedirectStandardError (Join-Path $logs 'backend-error.log')
         $api = Esperar-Servidor $urlApi $procesoApi 'backend-error.log'
     }
-    $problemaApi = Obtener-ProblemaApi $api $config.instalacion
+    $problemaApi = Obtener-ProblemaApi $api
     if ($problemaApi) {
         Escribir-Estado 'ERROR' $problemaApi
         if (-not $Diagnostico) { throw 'El servidor no esta listo. No se abrira el navegador.' }
     } else { Escribir-Estado 'OK' 'Servidor, base de datos y captura listos.' }
 
-    $web = Leer-JsonHttp ($urlWeb + '__tunelab_local')
-    if (-not $Diagnostico -and -not (Test-Puerto '127.0.0.1' 5173)) {
+    if ($Diagnostico) {
+        $web = Leer-RespuestaHttp $urlWeb
+    } else {
         Escribir-Estado '...' 'Iniciando la web...'
         $procesoWeb = Start-Process -FilePath $node -ArgumentList "`"$vite`"", '--host', '127.0.0.1', `
             '--port', '5173', '--strictPort' -WorkingDirectory $raiz -WindowStyle Hidden -PassThru `
             -RedirectStandardOutput (Join-Path $logs 'frontend.log') -RedirectStandardError (Join-Path $logs 'frontend-error.log')
-        $web = Esperar-Servidor ($urlWeb + '__tunelab_local') $procesoWeb 'frontend-error.log'
+        $web = Esperar-Servidor $urlWeb $procesoWeb 'frontend-error.log'
     }
-    $webLista = Test-Identidad $web $config.instalacion
+    $webLista = $web -and $web.StatusCode -eq 200
     if (-not $webLista) {
-        Escribir-Estado 'ERROR' 'La web de esta carpeta no esta disponible en 5173. Si el puerto esta ocupado, cierra esa instancia antigua o ajena; no se cambiara al 5174.'
+        Escribir-Estado 'ERROR' 'La web no responde en el puerto 5173. Consulta frontend-error.log.'
         if (-not $Diagnostico) { throw 'No se pudo verificar la web. No se abrira el navegador.' }
     } else { Escribir-Estado 'OK' 'Web correcta disponible en el puerto 5173.' }
-    $accesoListo = $config.acceso_local -and $config.origen_local
-    if (Test-Identidad $api $config.instalacion) { $accesoListo = $accesoListo -and $api.acceso_local -and $api.origen_local }
-    if (-not $accesoListo) { Escribir-Estado 'ERROR' 'El acceso demo local esta bloqueado. Revisa ENTORNO=desarrollo, AUTENTICACION_MODO=demo y CORS_ORIGINS en backend/.env; reinicia la API tras modificarlos. No uses la demo en un servidor publico.' }
-    if ($bd.estado -ne 'ok' -or $problemaApi -or -not $webLista -or -not $accesoListo) { throw 'Hay comprobaciones pendientes. Corrige los mensajes anteriores y vuelve a ejecutar el lanzador.' }
-    # El acceso demo puede crear su usuario en la primera visita: no hacerlo en diagnostico.
-    if (-not $Diagnostico -and -not (Test-AccesoLocal ($urlApi -replace '/listo$', '/usuarios'))) {
-        throw 'La API responde, pero el acceso de prueba no funciona. Consulta backend-error.log. No se abrira el navegador.'
-    }
+    if ($bd.estado -ne 'ok' -or $problemaApi -or -not $webLista) { throw 'Hay comprobaciones pendientes. Corrige los mensajes anteriores y vuelve a ejecutar el lanzador.' }
+    if (-not $Diagnostico -and ($procesoApi.HasExited -or $procesoWeb.HasExited)) { throw 'Un servidor se ha cerrado durante el arranque. Consulta backend-error.log y frontend-error.log.' }
     Escribir-Estado 'OK' "Tunelab listo: $urlWeb"
     if (-not $Diagnostico -and -not $NoAbrirNavegador) { Start-Process $urlWeb }
 } catch {
@@ -169,6 +163,17 @@ try {
     Write-Host "`nNo se ha completado: $($_.Exception.Message)" -ForegroundColor Red
     if ($bloqueado -and $script:registro) { Add-Content -LiteralPath $script:registro -Value $_.Exception.Message }
 } finally {
+    if ($codigoSalida -ne 0) {
+        # Solo conservamos referencias a los procesos creados por este intento.
+        foreach ($proceso in @($procesoWeb, $procesoApi)) {
+            if ($null -ne $proceso -and -not $proceso.HasExited) {
+                try {
+                    $proceso.Kill()
+                    if (-not $proceso.WaitForExit(5000)) { Write-Warning "No se ha confirmado el cierre del proceso $($proceso.Id)." }
+                } catch { Write-Warning "No se pudo cerrar el proceso $($proceso.Id): $($_.Exception.Message)" }
+            }
+        }
+    }
     if ($bloqueado) { $mutex.ReleaseMutex() }
     $mutex.Dispose()
 }

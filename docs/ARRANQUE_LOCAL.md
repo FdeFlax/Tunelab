@@ -9,19 +9,19 @@ Primero inicia MySQL desde Servicios de Windows o mediante el procedimiento de t
 El lanzador se encuentra en `scripts/iniciar-tunelab.ps1` e incluye las funciones de comprobación y el arranque:
 
 1. Comprueba Python, las dependencias y la configuración de la web y de la API.
-2. Consulta la base de datos con las credenciales configuradas. Si MySQL está detenido o rechaza la conexión, muestra el problema.
-3. Aplica las migraciones antes de arrancar una API nueva. No migra mientras una API existente sigue funcionando.
-4. Comprueba el esquema de la base de datos y que el proceso de captura esté vivo.
-5. Verifica que la API y la web pertenecen a esta carpeta y que el acceso demo local está habilitado.
-6. Comprueba que el acceso de Alumno Demo funciona realmente y abre el navegador. Si hay un error, deja el mensaje visible y no abre una web incompleta. Esa comprobación puede dar de alta el perfil demo en el primer arranque; no crea ensayos ni mediciones y no se ejecuta en modo diagnóstico.
+2. Exige que los puertos **8010 y 5173 estén libres**, antes de aplicar migraciones o iniciar procesos.
+3. Comprueba MySQL y aplica las migraciones pendientes. Si la conexión o la actualización fallan, muestra el problema y se detiene.
+4. Inicia la API y comprueba el esquema, el capturador y la configuración del acceso demo local.
+5. Inicia Vite y espera a que responda la web.
+6. Abre el navegador. El acceso del perfil elegido se comprueba desde Login; el lanzador no crea usuarios.
 
-Si ya está funcionando, reutiliza los procesos. Un segundo doble clic simultáneo no lanza otro arranque. El puerto de la web es siempre **5173**: no salta silenciosamente al 5174 si encuentra otro proceso.
+El lanzador no reutiliza servidores ni identifica otras instalaciones. Si Tunelab ya está funcionando, abre directamente <http://127.0.0.1:5173/>. Volver a ejecutar el lanzador muestra el puerto ocupado y no aplica migraciones ni inicia procesos. Un segundo lanzamiento simultáneo queda bloqueado mientras termina el primero. Vite no cambia al puerto 5174 si el 5173 está ocupado.
 
-Cerrar el navegador no detiene los servidores ni una medición en curso. El lanzador tampoco cierra procesos existentes para resolver conflictos de puertos.
+Cerrar el navegador no detiene los servidores ni una medición en curso. Para reiniciar, termina las mediciones y cálculos y cierra la API y Vite que habías iniciado. El lanzador nunca cierra procesos existentes para resolver conflictos de puertos. Si un arranque falla a medias, cierra únicamente los servidores creados durante ese intento.
 
 ## Diagnóstico y registros
 
-Ejecuta **`npm run diagnostico`** desde la raíz del proyecto para comprobar el estado sin iniciar servicios, aplicar migraciones, crear usuarios ni abrir el navegador. Solo consulta el estado y escribe su registro local. Un fallo devuelve código de salida 1; todas las comprobaciones correctas devuelven 0.
+Ejecuta **`npm run diagnostico`** desde la raíz del proyecto para comprobar el estado sin iniciar servicios, aplicar migraciones, crear usuarios ni abrir el navegador. Este modo consulta los servidores ya abiertos y no exige puertos libres. Comprueba la respuesta de `/api/listo` y de la web, pero no identifica desde qué carpeta se ejecutan. Un fallo devuelve código de salida 1; todas las comprobaciones correctas devuelven 0.
 
 Los registros están en la carpeta **`logs` del proyecto**, excluida de Git:
 
@@ -46,9 +46,9 @@ La dirección <http://127.0.0.1:8010/api/listo> devuelve 200 cuando están dispo
 | MySQL se cierra al arrancar | Consulta el registro de errores de tu instalación de MySQL. |
 | MySQL rechaza credenciales o permisos | Revisa `DATABASE_URL` en `backend/.env`. |
 | La base de datos no existe | Crea la base de datos indicada y concede permisos a su usuario; las migraciones crearán las tablas. |
-| API antigua o de otra carpeta en 8010 | Termina cualquier medición, cierra esa API y vuelve a lanzar Tunelab. No abras un segundo controlador. |
+| Puerto 8010 o 5173 ocupado | Si Tunelab ya funciona, abre su dirección en el navegador. Para reiniciarlo, termina las mediciones y cálculos y cierra ambos servidores. Si el puerto pertenece a otra aplicación, resuelve el conflicto antes de arrancar. |
 | Migraciones pendientes con API abierta | Termina los ensayos, cierra la API y usa el lanzador para actualizarla antes del siguiente arranque. |
-| Otro proceso ocupa 5173 | Cierra esa instancia de Vite o la aplicación que ocupa el puerto. No cambies la URL al 5174. |
+| Un servidor falla al arrancar | Revisa su registro. El lanzador cierra los procesos creados por ese intento; si aparece un aviso de cierre fallido, comprueba esos procesos antes de repetir. |
 | Acceso demo bloqueado | Comprueba la configuración local indicada abajo y reinicia la API si la has modificado. |
 
 ## Preparación inicial en otro equipo

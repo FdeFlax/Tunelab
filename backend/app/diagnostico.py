@@ -1,7 +1,5 @@
 """Comprobaciones de arranque de solo lectura, sin exponer credenciales."""
-import hashlib
 import json
-import os
 from pathlib import Path
 import sys
 
@@ -14,20 +12,11 @@ from sqlalchemy.pool import NullPool
 
 
 BACKEND = Path(__file__).resolve().parents[1]
-PROTOCOLO = "tunelab-local-v1"
-
-
-def identidad_instalacion():
-    ruta = BACKEND.parent.as_posix()
-    if os.name == "nt":
-        ruta = ruta.lower()
-    return hashlib.sha256(ruta.encode("utf-8")).hexdigest()[:16]
 
 
 def informacion_configuracion(configuracion):
     return {
-        "estado": "ok", "protocolo": PROTOCOLO,
-        "instalacion": identidad_instalacion(),
+        "estado": "ok",
         "motor": make_url(configuracion.database_url).get_backend_name(),
         "acceso_local": configuracion.entorno == "desarrollo"
         and configuracion.autenticacion_modo == "demo",
@@ -68,7 +57,6 @@ def comprobar_servidor(configuracion, capturador):
     controlador_listo = bool(hilo and hilo.is_alive())
     listo = base["estado"] == "ok" and base.get("esquema") == "actualizado" and controlador_listo
     return {
-        "protocolo": PROTOCOLO, "instalacion": identidad_instalacion(),
         "estado": "listo" if listo else "no_disponible",
         "base_datos": base,
         "controlador": "listo" if controlador_listo else "no_disponible",

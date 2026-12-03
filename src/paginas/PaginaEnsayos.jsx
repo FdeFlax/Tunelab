@@ -5,10 +5,10 @@ import { obtenerEnsayoActivo } from "../servicios/tunel/estadoTunel";
 import { useTunel } from "../logicaPantallas/useTunel";
 import {
   actualizarEnsayoApi,
-  claveCatalogoEnsayos,
+  claveListaEnsayos,
   crearEnsayoApi,
 } from "../servicios/api/registroApi";
-import { leerIdentidadApi } from "../servicios/api/clienteApi";
+import { versionSesionApi } from "../servicios/api/clienteApi";
 
 const LIMITES_CAMPOS_ENSAYO = {
   nombre: 30,
@@ -107,14 +107,14 @@ function PaginaEnsayos({ onAbrirControl, onCrearEnsayo }) {
     crearFormularioDesdeEnsayo(ensayoActivo)
   );
   const cliente = useQueryClient();
-  const clave = claveCatalogoEnsayos();
-  const usuario = leerIdentidadApi()?.identificador;
+  const clave = claveListaEnsayos('registro');
 
-  async function actualizarCatalogo(ensayo, nuevo) {
-    const filtro = { queryKey: clave.slice(0, 3) };
+  async function actualizarCatalogo(ensayo, nuevo, sesion) {
+    if (sesion !== versionSesionApi) return;
+    const filtro = { queryKey: claveListaEnsayos() };
     await cliente.cancelQueries(filtro);
-    if (leerIdentidadApi()?.identificador !== usuario) return;
-    cliente.setQueryData([...clave, "ensayos"], (actuales = []) => {
+    if (sesion !== versionSesionApi) return;
+    cliente.setQueryData(clave, (actuales = []) => {
       if (nuevo) return [ensayo, ...actuales.filter(e => e.id !== ensayo.id)];
       return actuales.map(e => e.id === ensayo.id ? { ...e, ...ensayo } : e);
     });
@@ -125,17 +125,23 @@ function PaginaEnsayos({ onAbrirControl, onCrearEnsayo }) {
   }
 
   const creacion = useMutation({
-    mutationFn: crearEnsayoApi,
-    onSuccess: async ensayo => {
-      await actualizarCatalogo(ensayo, true);
-      if (leerIdentidadApi()?.identificador !== usuario) return;
+    mutationFn: ({ datos, sesion }) => {
+      if (sesion !== versionSesionApi) throw new Error('La sesión ha cambiado');
+      return crearEnsayoApi(datos);
+    },
+    onSuccess: async (ensayo, { sesion }) => {
+      await actualizarCatalogo(ensayo, true, sesion);
+      if (sesion !== versionSesionApi) return;
       setFormCrear({ ...FORMULARIO_VACIO });
       onCrearEnsayo?.();
     },
   });
   const edicion = useMutation({
-    mutationFn: ({ id, datos }) => actualizarEnsayoApi(id, datos),
-    onSuccess: ensayo => actualizarCatalogo(ensayo, false),
+    mutationFn: ({ id, datos, sesion }) => {
+      if (sesion !== versionSesionApi) throw new Error('La sesión ha cambiado');
+      return actualizarEnsayoApi(id, datos);
+    },
+    onSuccess: (ensayo, { sesion }) => actualizarCatalogo(ensayo, false, sesion),
   });
   const guardandoCrear = creacion.isPending;
   const guardandoEditar = edicion.isPending;
@@ -175,9 +181,12 @@ function PaginaEnsayos({ onAbrirControl, onCrearEnsayo }) {
     }
 
     creacion.mutate({
-      nombre: formCrear.nombre.trim(),
-      objetivo: formCrear.objetivo.trim(),
-      descripcion: formCrear.descripcion.trim(),
+      sesion: versionSesionApi,
+      datos: {
+        nombre: formCrear.nombre.trim(),
+        objetivo: formCrear.objetivo.trim(),
+        descripcion: formCrear.descripcion.trim(),
+      },
     });
   }
 
@@ -189,6 +198,7 @@ function PaginaEnsayos({ onAbrirControl, onCrearEnsayo }) {
     }
 
     edicion.mutate({
+      sesion: versionSesionApi,
       id: ensayoActivo.id,
       datos: {
         nombre: formEditar.nombre.trim(),

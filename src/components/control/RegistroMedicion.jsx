@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { claveCatalogoEnsayos, listarMedicionesEnsayoApi } from "../../servicios/api/registroApi";
+import { claveListaMediciones, listarMedicionesEnsayoApi } from "../../servicios/api/registroApi";
 import { formatearTiempoFuncionamiento as fmtTiempo, motivoBloqueoMedicion, validarMedicion } from "../../servicios/tunel/estadoTunel";
 
 const MEDICION_INICIAL = { nombre: "", consigna: 25, duracion_segundos: 20 };
@@ -39,7 +39,7 @@ export default function RegistroMedicion(props) {
 
 function FormularioMedicion({ ensayo, tunel, acciones, puedeOperar, onSolicitarInicio, comprobacionPendiente }) {
   const consultaMediciones = useQuery({
-    queryKey: [...claveCatalogoEnsayos(), "mediciones", ensayo?.id],
+    queryKey: claveListaMediciones(ensayo?.id, 'registro'),
     queryFn: ({ signal }) => listarMedicionesEnsayoApi(ensayo.id, signal),
     enabled: Boolean(ensayo?.id),
     staleTime: 30000,

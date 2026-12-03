@@ -11,9 +11,10 @@ function PaginaRegistro() {
   const {
     medicionesApi, conteoMedicionesApi, setMedicionApiSeleccionadaId,
     reintentarDetalle, errorDetalle, cargandoDetalle,
+    errorMediciones, cargandoEnsayos, cargandoMediciones, reintentarConsultas,
     errorApi, errorOperacion, archivoImportado, errorImportacion, importando,
     busquedaEnsayos, setBusquedaEnsayos, busquedaMediciones,
-    setBusquedaMediciones, ensayosApiFiltrados, medicionesApiFiltradas, apiDisponible,
+    setBusquedaMediciones, ensayosApiFiltrados, medicionesApiFiltradas,
     hayEnsayosGuardados, hayEnsayosVisibles,
     ensayoApiSeleccionado, medicionApiSeleccionada,
     medicionApiDetalle, seleccionarEnsayoApi, importarArchivo, cerrarInformeImportado,
@@ -21,6 +22,16 @@ function PaginaRegistro() {
     borrarMedicionApiRegistro, borrarMedicionRegistro,
     descargarEnsayoApiRegistro, borrarEnsayoApiRegistro,
   } = useRegistro();
+
+  let textoSinEnsayos = "Todavia no hay ensayos guardados.";
+  if (cargandoEnsayos) textoSinEnsayos = "Cargando ensayos...";
+  else if (errorApi) textoSinEnsayos = "El catálogo no está disponible.";
+  else if (hayEnsayosGuardados) textoSinEnsayos = "No hay ensayos que coincidan con la busqueda.";
+
+  let textoSinMediciones = "Este ensayo existe, pero aun no tiene mediciones guardadas.";
+  if (cargandoMediciones) textoSinMediciones = "Cargando mediciones...";
+  else if (errorMediciones) textoSinMediciones = "La lista de mediciones no está disponible.";
+  else if (busquedaMediciones.trim()) textoSinMediciones = "No hay mediciones que coincidan con la busqueda.";
 
   return (
     <div className="page page--registro2">
@@ -71,9 +82,10 @@ function PaginaRegistro() {
               onBuscar={setBusquedaEnsayos}
             />
 
-            {errorApi ? (
-              <p className="reg2errorlinea">No se ha podido conectar con la base de datos.</p>
-            ) : null}
+            {errorApi && <div role="alert">
+              <p className="reg2errorlinea">{errorApi}</p>
+              <button type="button" className="reg2boton reg2botonsecundario" onClick={reintentarConsultas}>Reintentar carga</button>
+            </div>}
             {errorOperacion && <p className="reg2errorlinea" role="alert">{errorOperacion}</p>}
 
             {hayEnsayosVisibles ? (
@@ -109,7 +121,7 @@ function PaginaRegistro() {
               </div>
             ) : (
               <EstadoVacioRegistro2
-                texto={hayEnsayosGuardados ? "No hay ensayos que coincidan con la busqueda." : "Todavia no hay ensayos guardados."}
+                texto={textoSinEnsayos}
               />
             )}
           </div>
@@ -117,7 +129,7 @@ function PaginaRegistro() {
           <div className="reg2panel reg2panelmediciones">
             <header className="reg2panelcabecera">
               <h3>Mediciones del ensayo</h3>
-              {apiDisponible && ensayoApiSeleccionado ? (
+              {ensayoApiSeleccionado && !cargandoMediciones && !errorMediciones ? (
                 <span className="reg2panelcontador">
                   {busquedaMediciones.trim()
                     ? `${medicionesApiFiltradas.length} de ${medicionesApi.length} mediciones`
@@ -132,7 +144,11 @@ function PaginaRegistro() {
               onBuscar={setBusquedaMediciones}
             />
 
-            {apiDisponible && ensayoApiSeleccionado ? (
+            {errorMediciones && <div role="alert">
+              <p className="reg2errorlinea">{errorMediciones}</p>
+              <button type="button" className="reg2boton reg2botonsecundario" onClick={reintentarConsultas}>Reintentar carga</button>
+            </div>}
+            {ensayoApiSeleccionado ? (
               medicionesApiFiltradas.length ? (
                 <div className="reg2lista reg2listamediciones">
                   <div className="lista-scroll-contenido">
@@ -168,9 +184,7 @@ function PaginaRegistro() {
                   </div>
                 </div>
               ) : (
-                <EstadoVacioRegistro2 texto={busquedaMediciones.trim()
-                  ? "No hay mediciones que coincidan con la busqueda."
-                  : "Este ensayo existe, pero aun no tiene mediciones guardadas."} />
+                <EstadoVacioRegistro2 texto={textoSinMediciones} />
               )
             ) : (
               <EstadoVacioRegistro2 texto="Selecciona un ensayo para ver sus mediciones." />
@@ -185,7 +199,7 @@ function PaginaRegistro() {
           </div>}
           <InformeMedicionComun
             key="api"
-            cargando={apiDisponible && cargandoDetalle}
+            cargando={cargandoDetalle}
             medicion={medicionApiDetalle}
             onDescargar={medicionApiDetalle ? descargarMedicionRegistro : null}
             onBorrar={medicionApiDetalle ? borrarMedicionRegistro : null}

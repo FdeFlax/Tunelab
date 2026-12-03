@@ -5,18 +5,11 @@ export const COMPROBANDO_SERVIDOR = {
   detalle: "Un momento mientras conectamos con el servidor."
 };
 export function interpretarDisponibilidad(datos, httpOk) {
-  if (datos?.protocolo !== "tunelab-local-v1") {
-    return {
-      estado: "incompatible",
-      titulo: "El servidor no corresponde a esta versión",
-      detalle: "Cierra la instancia anterior de Tunelab cuando terminen los ensayos y vuelve a abrir iniciar-tunelab.cmd."
-    };
-  }
-  if (datos.base_datos?.estado !== "ok") {
+  if (datos?.base_datos?.estado !== "ok") {
     return {
       estado: "base_datos",
       titulo: "La base de datos no está disponible",
-      detalle: arrancar
+      detalle: datos?.base_datos?.detalle || arrancar
     };
   }
   if (datos.base_datos.esquema !== "actualizado") {
@@ -33,7 +26,7 @@ export function interpretarDisponibilidad(datos, httpOk) {
       detalle: "Revisa la configuración local del servidor. Esta pantalla requiere el modo de desarrollo con perfiles de prueba."
     };
   }
-  if (!httpOk || datos.estado !== "listo" || datos.controlador !== "listo") {
+  if (!httpOk || datos.estado !== "listo") {
     return {
       estado: "preparando",
       titulo: "El servidor todavía no está listo",

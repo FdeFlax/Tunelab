@@ -1,7 +1,6 @@
 import { crearEstadoTunelBase } from "./estadoTunel";
-import { calcularMagnitudesDerivadas } from "./fichaTunel";
 import { versionSesionApi } from "../api/clienteApi";
-import { borrarMedicionApi } from "../api/registroApi";
+import { borrarMedicionApi, retirarRegistroBorrado } from "../api/registroApi";
 import { apagarTunelApi, verEstadoTunelApi, iniciarMedicionApi, detenerMedicionApi } from "../api/controlApi";
 
 export function consultaTunel(clave) {
@@ -22,7 +21,6 @@ export function estadoDesdeConsulta(consulta) {
     permiteCtrl: false, capturaApi: null, errorCaptura: null,
   };
   if (datos) {
-    const magnitudes = calcularMagnitudesDerivadas({ velocidadMs: datos.velocidad_ms });
     const medActiva = datos.captura?.estado === "en_curso";
     Object.assign(estado, {
       marcaAct: consulta.dataUpdatedAt,
@@ -32,7 +30,7 @@ export function estadoDesdeConsulta(consulta) {
       tiempoSeg: datos.tiempo_funcionamiento_segundos ?? 0,
       velMs: datos.velocidad_ms, tempC: datos.temperatura_c,
       frecHz: datos.frecuencia_hz, corrA: datos.corriente_a, rpm: datos.rpm,
-      presionPa: magnitudes.presionDinamicaPa, caudalM3s: magnitudes.caudalM3s,
+      presionPa: datos.presion_pa, caudalM3s: datos.caudal_m3s,
       fuente: "Simulador del servidor", flujoEstable: datos.flujo_estable,
       errorCaptura: datos.error_captura || (datos.captura?.estado === "error"
         ? "Captura interrumpida. Las muestras confirmadas se conservan en Registro." : null),
@@ -48,8 +46,8 @@ export function estadoDesdeConsulta(consulta) {
   return estado;
 }
 
-export async function ejecutarOrdenTunel(cliente, { accion, datos, clave, claveIntento }) {
-  const [, usuario, rol, sesion] = clave;
+export async function ejecutarOrdenTunel(cliente, { accion, datos, ensayoId, clave, claveIntento }) {
+  const [, usuario, , sesion] = clave;
   function comprobarSesion() {
     if (!usuario || sesion !== versionSesionApi) throw new Error("La sesión ha cambiado");
   }
@@ -57,28 +55,19 @@ export async function ejecutarOrdenTunel(cliente, { accion, datos, clave, claveI
   // Cancelar lecturas anteriores antes de modificar el túnel.
   await cliente.cancelQueries({ queryKey: clave, exact: true });
   comprobarSesion();
-  if (accion === "iniciar") await iniciarMedicionApi(datos);
-  else if (accion === "detener") await detenerMedicionApi(datos);
-  else if (accion === "apagar") await apagarTunelApi();
+  let respuesta;
+  if (accion === "iniciar") respuesta = await iniciarMedicionApi(datos);
+  else if (accion === "detener") respuesta = await detenerMedicionApi(datos);
+  else if (accion === "apagar") respuesta = await apagarTunelApi();
   else if (accion === "borrar") await borrarMedicionApi(datos);
   else throw new Error("Orden de túnel desconocida");
   comprobarSesion();
 
   if (accion === "borrar") {
-    const catalogo = { queryKey: ["catalogo-ensayos", usuario, rol] };
-    const detalle = { queryKey: ["detalle-medicion", usuario],
-      predicate: consulta => consulta.queryKey[3] === datos };
-    await cliente.cancelQueries(catalogo);
-    await cliente.cancelQueries(detalle);
-    comprobarSesion();
-    cliente.removeQueries(detalle);
-    // Un borrado confirmado no debe reaparecer aunque falle la siguiente consulta.
-    cliente.setQueryData(clave, actual => actual?.captura?.id === datos
-      ? { ...actual, captura: null } : actual);
-    await cliente.invalidateQueries(catalogo);
-    comprobarSesion();
+    await retirarRegistroBorrado(cliente, { ensayoId, medicionId: datos }, sesion);
+  } else {
+    cliente.setQueryData(clave, respuesta);
   }
-  const respuesta = await cliente.fetchQuery(consultaTunel(clave));
   comprobarSesion();
   if (claveIntento) {
     const pendiente = JSON.parse(window.sessionStorage.getItem(claveIntento) || "null");

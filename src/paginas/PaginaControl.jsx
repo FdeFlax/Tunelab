@@ -18,7 +18,7 @@ import { useTunel, useConexionTunel } from "../logicaPantallas/useTunel";
 import ComprobacionPrevia from "../components/control/ComprobacionPrevia";
 import useBorradorSincronizado from "../logicaPantallas/useBorradorSincronizado";
 import { useDetalleMedicion } from "../logicaPantallas/useEnsayos";
-import { leerIdentidadApi } from "../servicios/api/clienteApi";
+import { versionSesionApi } from "../servicios/api/clienteApi";
 
 function construirMensajeTunelOcupado(conexion) {
   if (!conexion?.ocupado || conexion?.conectado) return "";
@@ -69,11 +69,11 @@ function PaginaControl() {
       const captura = tunel.capturaApi;
       if (!captura || !ensayoInforme) return;
       if (operacion === "borrar") {
-        await acciones.eliminarMedicion(captura.id);
+        await acciones.eliminarMedicion(captura.id, captura.ensayo_id);
       } else {
-        const usuario = leerIdentidadApi()?.identificador;
+        const sesion = versionSesionApi;
         const medicion = await cargarDetalle(captura);
-        if (leerIdentidadApi()?.identificador === usuario) {
+        if (sesion === versionSesionApi) {
           descargarArchivoMed({ ensayo: ensayoInforme, medicion });
         }
       }

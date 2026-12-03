@@ -1,4 +1,3 @@
-import { calcularMagnitudesDerivadas } from "../tunel/fichaTunel.js";
 import { formatearFecha, formatearHora, formatearFechaHora, redondear } from "../formato.js";
 import { analizarMuestras } from "./analisisMedicion.js";
 
@@ -22,18 +21,16 @@ function convertirMedicion(medicion, muestrasApi, docente) {
   if (!medicion) return null;
   const inicio = instanteApiMs(medicion.fecha_inicio || muestrasApi[0]?.instante);
   const muestras = muestrasApi.map((muestra, indice) => {
-    const velMs = muestra.velocidad_ms == null ? null : Number(muestra.velocidad_ms);
-    const magnitudes = velMs == null ? {} : calcularMagnitudesDerivadas({ velocidadMs: velMs });
     return {
       segundo: Number.isFinite(inicio) && muestra.instante ? Math.max(0, (instanteApiMs(muestra.instante) - inicio) / 1000) : indice + 1,
       ...(muestra.instante ? { instante: muestra.instante } : {}),
-      velMs,
+      velMs: numero(muestra.velocidad_ms),
       tempC: numero(muestra.temperatura_c),
       potPct: numero(muestra.potencia_porcentaje),
       consignaObjetivoPct: numero(muestra.consigna_objetivo),
       flujoEstable: typeof muestra.flujo_estable === "boolean" ? muestra.flujo_estable : null,
-      caudalM3s: muestra.caudal_m3s == null ? magnitudes.caudalM3s ?? null : Number(muestra.caudal_m3s),
-      presionPa: muestra.presion_pa == null ? magnitudes.presionDinamicaPa ?? null : Number(muestra.presion_pa),
+      caudalM3s: numero(muestra.caudal_m3s),
+      presionPa: numero(muestra.presion_pa),
       frecHz: numero(muestra.frecuencia_hz),
       corrA: numero(muestra.corriente_a),
       rpm: numero(muestra.rpm),

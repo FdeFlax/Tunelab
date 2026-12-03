@@ -1,9 +1,68 @@
-import { leerIdentidadApi, pedirApi } from "./clienteApi";
+import { leerIdentidadApi, pedirApi, versionSesionApi } from "./clienteApi";
 import { crearDetalleMedicionDocente, crearMedicionDesdeApi } from "../mediciones/adaptarRegistros.js";
 
-export function claveCatalogoEnsayos(origen = "registro") {
+function claveCatalogoEnsayos() {
   const { identificador, rol } = leerIdentidadApi() || {};
-  return ["catalogo-ensayos", identificador, rol, origen];
+  return ["catalogo-ensayos", identificador, rol];
+}
+
+// Sin origen, el prefijo permite actualizar las vistas normal y docente.
+export function claveListaEnsayos(origen) {
+  const clave = [...claveCatalogoEnsayos(), "ensayos"];
+  return origen ? [...clave, origen] : clave;
+}
+
+export function claveListaMediciones(ensayoId, origen) {
+  const clave = [...claveCatalogoEnsayos(), "mediciones", ensayoId];
+  return origen ? [...clave, origen] : clave;
+}
+
+export function claveDetalleMedicion(medicion = {}, origen) {
+  const { identificador, rol } = leerIdentidadApi() || {};
+  const clave = ["detalle-medicion", identificador, rol, medicion?.ensayo_id];
+  if (medicion?.id != null) clave.push(medicion.id);
+  // El prefijo selecciona todo un ensayo o todas las variantes de una medición.
+  return origen ? [...clave, origen, medicion?.estado] : clave;
+}
+
+export async function actualizarConsultasEnsayo(cliente, ensayoId, sesion) {
+  if (sesion !== versionSesionApi) return;
+  const filtros = [
+    { queryKey: claveListaEnsayos() },
+    { queryKey: claveListaMediciones(ensayoId) },
+  ];
+  await Promise.all(filtros.map(filtro => cliente.cancelQueries(filtro)));
+  if (sesion !== versionSesionApi) return;
+  await Promise.all(filtros.map(filtro => cliente.invalidateQueries(filtro)));
+}
+
+export async function retirarRegistroBorrado(cliente, { ensayoId, medicionId }, sesion) {
+  if (sesion !== versionSesionApi) return;
+  const ensayos = { queryKey: claveListaEnsayos() };
+  const mediciones = { queryKey: claveListaMediciones(ensayoId) };
+  const detalles = { queryKey: claveDetalleMedicion({ ensayo_id: ensayoId, id: medicionId }) };
+  const { identificador, rol } = leerIdentidadApi();
+  const estado = { queryKey: ['estado-tunel', identificador, rol, sesion], exact: true };
+  // Eliminar también cancela las lecturas del informe, sin permitir reintentarlas.
+  cliente.removeQueries(detalles);
+  await Promise.all([ensayos, mediciones, estado].map(filtro => cliente.cancelQueries(filtro)));
+  if (sesion !== versionSesionApi) return;
+
+  if (medicionId != null) {
+    cliente.setQueriesData(mediciones, lista => lista?.filter(m => m.id !== medicionId));
+  } else {
+    cliente.removeQueries(mediciones);
+    cliente.setQueriesData(ensayos, lista => lista?.filter(e => e.id !== ensayoId));
+  }
+  cliente.setQueryData(estado.queryKey, actual => {
+    const captura = actual?.captura;
+    if (captura?.ensayo_id === ensayoId && (medicionId == null || captura.id === medicionId)) {
+      return { ...actual, captura: null };
+    }
+    return undefined;
+  });
+  // Un borrado confirmado permanece visible aunque falle la siguiente lectura.
+  await Promise.all([ensayos, mediciones, estado].map(filtro => cliente.invalidateQueries(filtro)));
 }
 
 export async function listarEnsayosApi(signal) {

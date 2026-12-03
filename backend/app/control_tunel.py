@@ -32,6 +32,8 @@ class EstadoTunel:
     rpm: int
     fuente: str
     actualizado_en: datetime
+    presion_pa: float = 0
+    caudal_m3s: float = 0
     velocidad_objetivo_ms: float = 0
     estabilidad_segundos: float = 0
     flujo_estable: bool = False
@@ -125,8 +127,8 @@ class ControladorTunelSimulado:
                 "corriente_a": self._estado.corriente_a,
                 "rpm": self._estado.rpm,
                 "fuente": self._estado.fuente,
-                "presion_pa": round(0.5 * DENSIDAD_AIRE * self._estado.velocidad_ms ** 2, 4),
-                "caudal_m3s": round(AREA_SECCION_ENSAYO_M2 * self._estado.velocidad_ms, 4),
+                "presion_pa": self._estado.presion_pa,
+                "caudal_m3s": self._estado.caudal_m3s,
             }
 
     def _actualizar_lecturas(self) -> None:
@@ -143,6 +145,9 @@ class ControladorTunelSimulado:
         potencia = self._estado.potencia_aplicada
         self._estado.frecuencia_hz = round((potencia / 100) * SIMULADOR["frecuenciaMaximaHz"], 1)
         self._estado.velocidad_ms = round(calcular_velocidad_por_potencia(potencia), 3)
+        # Estado y muestras comparten las magnitudes con su precision de almacenamiento.
+        self._estado.presion_pa = round(0.5 * DENSIDAD_AIRE * self._estado.velocidad_ms ** 2, 4)
+        self._estado.caudal_m3s = round(AREA_SECCION_ENSAYO_M2 * self._estado.velocidad_ms, 4)
         self._estado.temperatura_c = round(SIMULADOR["temperaturaInicialC"] + potencia * SIMULADOR["aumentoTemperaturaPorPct"], 1)
         self._estado.corriente_a = round((self._estado.frecuencia_hz / SIMULADOR["frecuenciaMaximaHz"]) * SIMULADOR["corrienteMaximaA"], 1)
         self._estado.rpm = round((self._estado.frecuencia_hz / SIMULADOR["frecuenciaMaximaHz"]) * SIMULADOR["rpmMaximas"])

@@ -107,6 +107,8 @@ class TunelEstadoRespuesta(BaseModel):
     potencia_objetivo: float
     potencia_aplicada: float
     velocidad_ms: float
+    presion_pa: float
+    caudal_m3s: float
     temperatura_c: float
     frecuencia_hz: float
     corriente_a: float

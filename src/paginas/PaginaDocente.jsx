@@ -1,5 +1,6 @@
 import { Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { InformeMedicionComun } from "../components/mediciones/InformeMedicion";
 import {
   borrarEnsayoDocenteApi,
@@ -7,11 +8,13 @@ import {
   listarEnsayosDocenteApi,
   listarMedicionesDocenteApi,
   cargarMedicionDocenteCompleta,
+  retirarRegistroBorrado,
 } from "../servicios/api/registroApi";
 import { desconectarTunelDocenteApi } from "../servicios/api/controlApi";
 import { useConexionTunel } from "../logicaPantallas/useTunel";
 import { descargarArchivoMed } from "../servicios/archivos/medicionArchivo";
 import { useCatalogoEnsayos, useDetalleMedicion } from "../logicaPantallas/useEnsayos";
+import { versionSesionApi } from "../servicios/api/clienteApi";
 import { formatearFecha, formatearHora, formatearFechaHora } from "../servicios/formato";
 
 function normalizarTexto(texto) {
@@ -66,25 +69,28 @@ function InformeMedicionDocente({ medicion, detalle, cargando, onCerrar, onDesca
 }
 
 function PaginaDocente() {
+  const cliente = useQueryClient();
   const {
     ensayos, ensayo: ensayoSeleccionado, setEnsayoId: setEnsayoSeleccionadoId,
-    mediciones, porEnsayo: medicionesPorEnsayo, cargando, error, recargar: cargarEnsayos,
+    mediciones, porEnsayo: medicionesPorEnsayo, cargando, error, reintentarConsultas,
+    errorMediciones, cargandoMediciones, busquedaIncompleta,
     medicion: medicionVista, setMedicionId,
-  } = useCatalogoEnsayos({ listarEnsayos: listarEnsayosDocenteApi, listarMediciones: listarMedicionesDocenteApi,
+  } = useCatalogoEnsayos({ origen: 'docente', listarEnsayos: listarEnsayosDocenteApi, listarMediciones: listarMedicionesDocenteApi,
     precargar: true, mensajeError: "No se ha podido cargar el registro docente." });
   const ensayoSeleccionadoId = ensayoSeleccionado?.id;
   const [busqueda, setBusqueda] = useState("");
   const [aviso, setAviso] = useState("");
   const { conexion: conexionTunel, refrescarConexion } = useConexionTunel();
   const { medicionApiDetalle: detalleMedicion, cargandoDetalle, errorDetalle } =
-    useDetalleMedicion(medicionVista, true, cargarMedicionDocenteCompleta);
+    useDetalleMedicion(medicionVista, { origen: 'docente', cargar: cargarMedicionDocenteCompleta });
 
   async function desconectarUsuarioTunel() {
+    const sesion = versionSesionApi;
     try {
       await desconectarTunelDocenteApi();
-      await refrescarConexion();
+      await refrescarConexion(sesion);
     } catch {
-      setAviso("No se ha podido desconectar al usuario");
+      if (sesion === versionSesionApi) setAviso("No se ha podido desconectar al usuario");
     }
   }
 
@@ -132,12 +138,14 @@ function PaginaDocente() {
       return;
     }
 
+    const sesion = versionSesionApi;
     try {
       await borrarEnsayoDocenteApi(ensayo.id);
+      if (sesion !== versionSesionApi) return;
       setAviso("Ensayo borrado");
-      await cargarEnsayos();
+      await retirarRegistroBorrado(cliente, { ensayoId: ensayo.id }, sesion);
     } catch {
-      setAviso("No se ha podido borrar el ensayo");
+      if (sesion === versionSesionApi) setAviso("No se ha podido borrar el ensayo");
     }
   }
 
@@ -150,15 +158,15 @@ function PaginaDocente() {
       return;
     }
 
+    const sesion = versionSesionApi;
     try {
       await borrarMedicionDocenteApi(medicion.id);
-      if (medicionVista?.id === medicion.id) {
-        cerrarVistaMedicion();
-      }
+      if (sesion !== versionSesionApi) return;
+      setMedicionId(actual => actual === medicion.id ? null : actual);
       setAviso("Medicion borrada");
-      await cargarEnsayos();
+      await retirarRegistroBorrado(cliente, { ensayoId: ensayoSeleccionado.id, medicionId: medicion.id }, sesion);
     } catch {
-      setAviso("No se ha podido borrar la medicion");
+      if (sesion === versionSesionApi) setAviso("No se ha podido borrar la medicion");
     }
   }
 
@@ -200,6 +208,10 @@ function PaginaDocente() {
       </section>
 
       {aviso ? <p className="docaviso">{aviso}</p> : null}
+      {(error || busquedaIncompleta) && <div role="alert">
+        <p>{error || "No se han podido consultar todas las mediciones. La búsqueda puede estar incompleta."}</p>
+        <button type="button" className="docbtn" onClick={reintentarConsultas}>Reintentar carga</button>
+      </div>}
 
       <section className="docgrid">
         <article className="docpanel">
@@ -212,7 +224,7 @@ function PaginaDocente() {
             <div className="lista-scroll-contenido">
               {cargando ? <EstadoVacioDocente texto="Cargando ensayos..." /> : null}
               {error ? <EstadoVacioDocente texto={error} /> : null}
-              {!cargando && !error && !ensayosFiltrados.length ? (
+              {!cargando && !error && !busquedaIncompleta && !ensayosFiltrados.length ? (
                 <EstadoVacioDocente
                   texto={
                     ensayos.length
@@ -344,7 +356,7 @@ function PaginaDocente() {
                       </article>
                     ))
                   ) : (
-                    <EstadoVacioDocente texto={mediciones.length ? "No hay mediciones que coincidan con la busqueda." : "Este ensayo todavia no tiene mediciones."} />
+                    <EstadoVacioDocente texto={cargandoMediciones ? "Cargando mediciones..." : errorMediciones || (mediciones.length ? "No hay mediciones que coincidan con la busqueda." : "Este ensayo todavia no tiene mediciones.")} />
                   )}
                 </div>
               </div>

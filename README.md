@@ -26,7 +26,7 @@ Sigue la [guía de instalación y configuración](docs/ARRANQUE_LOCAL.md), que i
 npm start
 ```
 
-MySQL debe estar iniciado por separado antes de ejecutar el comando. También puedes abrir `iniciar-tunelab.cmd`: el lanzador comprueba la conexión, aplica las migraciones antes de iniciar una API nueva y abre la web en <http://127.0.0.1:5173/>. `npm run diagnostico` comprueba la instalación sin arrancar servicios. Los registros se guardan en `logs/`.
+MySQL debe estar iniciado por separado antes de ejecutar el comando. También puedes abrir `iniciar-tunelab.cmd`: el lanzador exige los puertos 8010 y 5173 libres, comprueba la conexión, aplica las migraciones, inicia la API y Vite y abre <http://127.0.0.1:5173/>. Si ya están ejecutándose, abre esa dirección directamente: no se reutilizan servidores desde el lanzador. Si falla el arranque, se cierran solo los procesos creados por ese intento. `npm run diagnostico` consulta los servicios sin arrancarlos. Los registros se guardan en `logs/`.
 
 ## Estructura
 

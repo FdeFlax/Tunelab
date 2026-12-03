@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { consultaTunel, estadoDesdeConsulta, ejecutarOrdenTunel } from "../servicios/tunel/tunelApi";
 import { conectarTunelApi, desconectarTunelApi, verConexionTunelApi } from "../servicios/api/controlApi";
 import { leerIdentidadApi, versionSesionApi } from "../servicios/api/clienteApi";
-import { claveCatalogoEnsayos } from "../servicios/api/registroApi";
+import { actualizarConsultasEnsayo, claveListaEnsayos } from "../servicios/api/registroApi";
 import { crearEnsayoDesdeApi } from "../servicios/mediciones/adaptarRegistros";
 import { useEnsayosPersistidos } from "./useEnsayos";
 import useBorradorSincronizado from "./useBorradorSincronizado";
@@ -37,13 +37,13 @@ export function useEstadoTunel() {
   const [seleccion, seleccionarEnsayo] = useBorradorSincronizado(sesion, null);
   const capturaId = data?.captura?.id;
   const estadoCaptura = data?.captura?.estado;
-  useEffect(() => {
-    if (usuario && capturaId) {
-      void cliente.invalidateQueries({ queryKey: ["catalogo-ensayos", usuario, rol] });
-    }
-  }, [cliente, usuario, rol, capturaId, estadoCaptura]);
-
   const ensayoCapturando = data?.captura?.ensayo_id ?? null;
+  useEffect(() => {
+    if (usuario && capturaId && ensayoCapturando) {
+      void actualizarConsultasEnsayo(cliente, ensayoCapturando, sesion);
+    }
+  }, [cliente, usuario, sesion, capturaId, estadoCaptura, ensayoCapturando]);
+
   if (estadoTunel.medActiva && seleccion !== ensayoCapturando) seleccionarEnsayo(ensayoCapturando);
 
   const catalogo = useEnsayosPersistidos();
@@ -74,9 +74,9 @@ export function useEstadoTunel() {
     accionesTunel: {
       iniciarMedicion, detenerMedicion,
       apagarTunel: () => orden.mutateAsync({ accion: "apagar", clave }),
-      eliminarMedicion: id => orden.mutateAsync({ accion: "borrar", datos: id, clave }),
+      eliminarMedicion: (id, ensayoId) => orden.mutateAsync({ accion: "borrar", datos: id, ensayoId, clave }),
       activarEnsayo(id) {
-        const catalogoActual = cliente.getQueryData([...claveCatalogoEnsayos(), "ensayos"]) ?? [];
+        const catalogoActual = cliente.getQueryData(claveListaEnsayos("registro")) ?? [];
         if (!estadoTunel.medActiva && catalogoActual.some(ensayo => ensayo.id === id)) seleccionarEnsayo(id);
       },
     },
@@ -96,29 +96,27 @@ export function useConexionTunel() {
   });
   const [avisoConexion, setAvisoConexion] = useState('');
 
-  function mismaSesion() {
-    const actual = leerIdentidadApi();
-    return actual?.identificador === usuario && actual?.rol === rol;
-  }
-
-  async function guardarConexion(respuesta) {
+  async function guardarConexion(respuesta, sesion) {
+    if (sesion !== versionSesionApi) return false;
     await cliente.cancelQueries({ queryKey: clave, exact: true });
-    if (!mismaSesion()) return false;
+    if (sesion !== versionSesionApi) return false;
     cliente.setQueryData(clave, respuesta);
     return true;
   }
 
-  async function refrescarConexion() {
+  async function refrescarConexion(sesion = versionSesionApi) {
+    if (sesion !== versionSesionApi) return;
     await cliente.cancelQueries({ queryKey: clave, exact: true });
-    if (mismaSesion()) await cliente.invalidateQueries({ queryKey: clave, exact: true });
+    if (sesion === versionSesionApi) await cliente.invalidateQueries({ queryKey: clave, exact: true });
   }
 
   async function conectar() {
+    const sesion = versionSesionApi;
     try {
       const respuesta = await conectarTunelApi();
-      if (await guardarConexion(respuesta)) setAvisoConexion(respuesta.mensaje || '');
+      if (await guardarConexion(respuesta, sesion)) setAvisoConexion(respuesta.mensaje || '');
     } catch {
-      if (mismaSesion()) setAvisoConexion('No se ha podido conectar con el túnel');
+      if (sesion === versionSesionApi) setAvisoConexion('No se ha podido conectar con el túnel');
     }
   }
 
@@ -126,14 +124,15 @@ export function useConexionTunel() {
     mensaje = 'Túnel desconectado',
     error = 'No se ha podido desconectar el túnel',
   } = {}) {
+    const sesion = versionSesionApi;
     try {
       const respuesta = await desconectarTunelApi();
-      const actualizada = await guardarConexion(respuesta);
+      const actualizada = await guardarConexion(respuesta, sesion);
       if (!actualizada) return;
       setAvisoConexion(respuesta.ocupado ? '' : respuesta.mensaje || mensaje);
-      await refrescarConexion();
+      await refrescarConexion(sesion);
     } catch {
-      if (mismaSesion()) setAvisoConexion(error);
+      if (sesion === versionSesionApi) setAvisoConexion(error);
     }
   }
 

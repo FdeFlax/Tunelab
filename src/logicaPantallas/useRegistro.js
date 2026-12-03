@@ -1,9 +1,12 @@
 import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { versionSesionApi } from '../servicios/api/clienteApi';
 import {
   borrarEnsayoApi,
   listarEnsayosApi,
   listarMedicionesEnsayoApi,
   borrarMedicionApi,
+  retirarRegistroBorrado,
 } from "../servicios/api/registroApi";
 import { descargarArchivoMed, descargarZipEnsayo, leerArchivoMedicionTunelab } from '../servicios/archivos/medicionArchivo';
 import { formatearFecha, formatearHora } from '../servicios/formato';
@@ -35,13 +38,14 @@ function coincideBusquedaMedicion(medicion, texto) {
 }
 
 export default function useRegistro() {
+  const cliente = useQueryClient();
   const {
-    ensayos: ensayosApi, setEnsayos: setEnsayosApi, ensayo: ensayoApiSeleccionado,
+    ensayos: ensayosApi, ensayo: ensayoApiSeleccionado,
     setEnsayoId: setEnsayoApiSeleccionadoId, mediciones: medicionesGuardadas,
-    setMediciones: setMedicionesApi, conteos: conteoMedicionesApi,
+    conteos: conteoMedicionesApi,
     medicion: medicionApiSeleccionada, setMedicionId: setMedicionApiSeleccionadaId,
-    error: errorApi, recargar: cargarEnsayosApi,
-  } = useCatalogoEnsayos({ listarEnsayos: listarEnsayosApi, listarMediciones: listarMedicionesEnsayoApi,
+    error: errorApi, errorMediciones, cargandoEnsayos, cargandoMediciones, reintentarConsultas,
+  } = useCatalogoEnsayos({ origen: 'registro', listarEnsayos: listarEnsayosApi, listarMediciones: listarMedicionesEnsayoApi,
     mensajeError: "No se ha podido conectar con MySQL." });
   const [archivoImportado, setArchivoImportado] = useState(null);
   const [errorImportacion, setErrorImportacion] = useState("");
@@ -49,8 +53,7 @@ export default function useRegistro() {
   const [busquedaEnsayos, setBusquedaEnsayos] = useState("");
   const [busquedaMediciones, setBusquedaMediciones] = useState("");
   const [errorOperacion, setErrorOperacion] = useState("");
-  const apiDisponible = !errorApi;
-  const usaApi = apiDisponible && !archivoImportado;
+  const usaApi = !archivoImportado;
   const medicionesApi = usaApi && ensayosApi.length ? medicionesGuardadas : [];
 
   const textoBusquedaEnsayos = busquedaEnsayos.trim().toLocaleLowerCase("es");
@@ -61,11 +64,11 @@ export default function useRegistro() {
   const medicionesApiFiltradas = medicionesApi.filter(
     medicion => coincideBusquedaMedicion(medicion, textoBusquedaMediciones)
   );
-  const hayEnsayosGuardados = apiDisponible && ensayosApi.length > 0;
-  const hayEnsayosVisibles = apiDisponible && ensayosApiFiltrados.length > 0;
+  const hayEnsayosGuardados = ensayosApi.length > 0;
+  const hayEnsayosVisibles = ensayosApiFiltrados.length > 0;
 
-  const { medicionApiDetalle, cargarDetalle, retirarDetalle, reintentarDetalle, errorDetalle, cargandoDetalle } =
-    useDetalleMedicion(medicionApiSeleccionada, usaApi);
+  const { medicionApiDetalle, cargarDetalle, reintentarDetalle, errorDetalle, cargandoDetalle } =
+    useDetalleMedicion(medicionApiSeleccionada, { habilitada: usaApi });
 
   function seleccionarEnsayoApi(idEnsayo) {
     setEnsayoApiSeleccionadoId(idEnsayo);
@@ -74,15 +77,16 @@ export default function useRegistro() {
 
   async function importarArchivo(archivo) {
     if (!archivo || importando) return;
+    const sesion = versionSesionApi;
     setImportando(true);
     setErrorImportacion("");
     try {
       const documento = await leerArchivoMedicionTunelab(archivo);
-      setArchivoImportado(documento);
+      if (sesion === versionSesionApi) setArchivoImportado(documento);
     } catch (error) {
-      setErrorImportacion(error.message || "No se ha podido abrir el informe.");
+      if (sesion === versionSesionApi) setErrorImportacion(error.message || "No se ha podido abrir el informe.");
     } finally {
-      setImportando(false);
+      if (sesion === versionSesionApi) setImportando(false);
     }
   }
 
@@ -101,17 +105,19 @@ export default function useRegistro() {
   }
 
   async function descargarMedicionApiRegistro(medicion) {
+    const sesion = versionSesionApi;
     setErrorOperacion("");
     setMedicionApiSeleccionadaId(medicion.id);
 
     try {
       const medicionDescarga = await cargarDetalle(medicion);
+      if (sesion !== versionSesionApi) return;
       descargarArchivoMed({
         ensayo: ensayoApiSeleccionado,
         medicion: medicionDescarga,
       });
     } catch {
-      setErrorOperacion("No se ha podido descargar la medicion.");
+      if (sesion === versionSesionApi) setErrorOperacion("No se ha podido descargar la medicion.");
     }
   }
 
@@ -121,17 +127,18 @@ export default function useRegistro() {
     );
 
     if (!confirmado) return;
+    const sesion = versionSesionApi;
     setErrorOperacion("");
 
     try {
       await borrarMedicionApi(medicion.id);
-      await retirarDetalle(medicion);
+      if (sesion !== versionSesionApi) return;
+      await retirarRegistroBorrado(cliente, { ensayoId: ensayoApiSeleccionado.id, medicionId: medicion.id }, sesion);
+      if (sesion !== versionSesionApi) return;
       const restantes = medicionesApi.filter((item) => item.id !== medicion.id);
-      setMedicionesApi(actuales => actuales.filter(item => item.id !== medicion.id));
       setMedicionApiSeleccionadaId((actual) => (actual === medicion.id ? restantes[0]?.id || null : actual));
-      await cargarEnsayosApi();
     } catch {
-      setErrorOperacion("No se ha podido borrar la medicion.");
+      if (sesion === versionSesionApi) setErrorOperacion("No se ha podido borrar la medicion.");
     }
   }
 
@@ -142,19 +149,21 @@ export default function useRegistro() {
   }
 
   async function descargarEnsayoApiRegistro(ensayo) {
+    const sesion = versionSesionApi;
     setErrorOperacion("");
     try {
       const mediciones = await listarMedicionesEnsayoApi(ensayo.id);
+      if (sesion !== versionSesionApi) return;
       const medicionesDetalle = await Promise.all(
         mediciones.map(medicion => cargarDetalle(medicion))
       );
-
+      if (sesion !== versionSesionApi) return;
       descargarZipEnsayo({
         ensayo,
         mediciones: medicionesDetalle,
       });
     } catch {
-      setErrorOperacion("No se ha podido descargar el ensayo.");
+      if (sesion === versionSesionApi) setErrorOperacion("No se ha podido descargar el ensayo.");
     }
   }
 
@@ -164,23 +173,25 @@ export default function useRegistro() {
     );
 
     if (!confirmado) return;
+    const sesion = versionSesionApi;
     setErrorOperacion("");
 
     try {
       await borrarEnsayoApi(ensayo.id);
-      setEnsayosApi((actuales) => actuales.filter((item) => item.id !== ensayo.id));
-      await cargarEnsayosApi();
+      if (sesion !== versionSesionApi) return;
+      await retirarRegistroBorrado(cliente, { ensayoId: ensayo.id }, sesion);
     } catch {
-      setErrorOperacion("No se ha podido borrar el ensayo.");
+      if (sesion === versionSesionApi) setErrorOperacion("No se ha podido borrar el ensayo.");
     }
   }
 
   return {
     medicionesApi, conteoMedicionesApi, setMedicionApiSeleccionadaId,
     reintentarDetalle, errorDetalle, cargandoDetalle,
+    errorMediciones, cargandoEnsayos, cargandoMediciones, reintentarConsultas,
     errorApi, errorOperacion, archivoImportado, errorImportacion, importando,
     busquedaEnsayos, setBusquedaEnsayos, busquedaMediciones,
-    setBusquedaMediciones, ensayosApiFiltrados, medicionesApiFiltradas, apiDisponible,
+    setBusquedaMediciones, ensayosApiFiltrados, medicionesApiFiltradas,
     hayEnsayosGuardados, hayEnsayosVisibles,
     ensayoApiSeleccionado, medicionApiSeleccionada,
     medicionApiDetalle, seleccionarEnsayoApi, importarArchivo, cerrarInformeImportado,

@@ -8,7 +8,7 @@ import PaginaDocente from "./paginas/PaginaDocente";
 import PaginaAerodinamica from "./paginas/PaginaAerodinamica";
 import BarraLateral from "./components/interfaz/BarraLateral";
 import LoginLocal from "./components/interfaz/LoginLocal";
-import { borrarIdentidadApi, configurarIdentidadApi, consultasApi, leerIdentidadApi } from "./servicios/api/clienteApi";
+import { borrarIdentidadApi, configurarIdentidadApi, consultasApi, leerIdentidadApi, versionSesionApi } from "./servicios/api/clienteApi";
 import { ContextoTunel, useEstadoTunel } from "./logicaPantallas/useTunel";
 import { escucharEventosTunel } from "./servicios/api/controlApi";
 
@@ -44,8 +44,9 @@ function App() {
     if (!usuarioId) return;
     const filtro = { queryKey: ["conexion-tunel", usuarioId, rolUsuario], exact: true };
     return escucharEventosTunel(async () => {
+      const sesion = versionSesionApi;
       await consultasApi.cancelQueries(filtro);
-      await consultasApi.invalidateQueries(filtro);
+      if (sesion === versionSesionApi) await consultasApi.invalidateQueries(filtro);
     });
   }, [usuarioId, rolUsuario]);
 

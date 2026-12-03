@@ -1,15 +1,17 @@
 import { isCancelledError, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
-import { leerIdentidadApi } from '../servicios/api/clienteApi';
-import { useCallback, useState } from "react";
+import { leerIdentidadApi, versionSesionApi } from '../servicios/api/clienteApi';
+import { useState } from "react";
 import {
-  claveCatalogoEnsayos,
+  claveListaEnsayos,
+  claveListaMediciones,
+  claveDetalleMedicion,
   listarEnsayosApi,
   cargarMedicionApiCompleta,
 } from "../servicios/api/registroApi";
 
 export function useEnsayosPersistidos(listarEnsayos = listarEnsayosApi, origen = "registro") {
   return useQuery({
-    queryKey: [...claveCatalogoEnsayos(origen), "ensayos"],
+    queryKey: claveListaEnsayos(origen),
     queryFn: ({ signal }) => listarEnsayos(signal),
     enabled: Boolean(leerIdentidadApi()?.identificador),
     staleTime: 30000,
@@ -17,11 +19,7 @@ export function useEnsayosPersistidos(listarEnsayos = listarEnsayosApi, origen =
   });
 }
 
-export function useCatalogoEnsayos({ listarEnsayos, listarMediciones, precargar = false, mensajeError }) {
-  const cliente = useQueryClient();
-  const { identificador: usuario, rol } = leerIdentidadApi() || {};
-  const origen = precargar ? 'docente' : 'registro';
-  const clave = claveCatalogoEnsayos(origen);
+export function useCatalogoEnsayos({ origen, listarEnsayos, listarMediciones, precargar = false, mensajeError }) {
   const [seleccion, seleccionarEnsayo] = useState(null);
   const [medicionId, seleccionarMedicion] = useState(null);
   const catalogo = useEnsayosPersistidos(listarEnsayos, origen);
@@ -38,7 +36,7 @@ export function useCatalogoEnsayos({ listarEnsayos, listarMediciones, precargar 
   const ensayosConsultados = ensayos.filter(e => precargar || e.id === ensayo?.id);
   const consultas = useQueries({
     queries: ensayosConsultados.map(e => ({
-      queryKey: [...clave, 'mediciones', e.id],
+      queryKey: claveListaMediciones(e.id, origen),
       queryFn: ({ signal }) => listarMediciones(e.id, signal),
       staleTime: 30000,
       refetchOnWindowFocus: "always",
@@ -53,73 +51,69 @@ export function useCatalogoEnsayos({ listarEnsayos, listarMediciones, precargar 
   });
   const mediciones = porEnsayo[ensayo?.id] ?? [];
   const medicion = mediciones.find(m => m.id === medicionId) || null;
+  const consultaSeleccionada = consultas[ensayosConsultados.findIndex(e => e.id === ensayo?.id)];
 
-  const recargar = useCallback(async () => {
-    const filtro = { queryKey: ['catalogo-ensayos', usuario, rol] };
-    await cliente.cancelQueries(filtro);
-    await cliente.invalidateQueries(filtro);
-  }, [cliente, usuario, rol]);
+  function reintentarConsultas() {
+    const fallidas = [catalogo, ...consultas].filter(consulta => consulta.isError);
+    return Promise.all(fallidas.map(consulta => consulta.refetch()));
+  }
 
   function setEnsayoId(id) {
     seleccionarEnsayo(id);
     seleccionarMedicion(null);
   }
 
-  function setEnsayos(cambio) {
-    cliente.setQueryData([...clave, 'ensayos'], cambio);
-  }
-
-  function setMediciones(cambio) {
-    cliente.setQueryData([...clave, 'mediciones', ensayo?.id], cambio);
-  }
-
-  return { ensayos, setEnsayos, ensayo, setEnsayoId, mediciones, setMediciones,
+  return { ensayos, ensayo, setEnsayoId, mediciones,
     medicion, medicionId, setMedicionId: seleccionarMedicion, porEnsayo, conteos,
     error: catalogo.isError ? mensajeError : '',
-    cargando: catalogo.isLoading || (precargar && consultas.some(c => c.isLoading)), recargar };
+    errorMediciones: consultaSeleccionada?.isError ? 'No se han podido cargar las mediciones del ensayo.' : '',
+    cargandoEnsayos: catalogo.isLoading, cargandoMediciones: Boolean(consultaSeleccionada?.isLoading),
+    busquedaIncompleta: consultas.some(consulta => consulta.isError),
+    cargando: catalogo.isLoading || (precargar && consultas.some(c => c.isLoading)), reintentarConsultas };
 }
 
-export function useDetalleMedicion(medicionApiSeleccionada, usaApi = true, cargar = cargarMedicionApiCompleta) {
+export function useDetalleMedicion(medicionApiSeleccionada, {
+  habilitada = true, origen = 'registro', cargar = cargarMedicionApiCompleta,
+} = {}) {
   const cliente = useQueryClient();
-  const usuario = leerIdentidadApi()?.identificador;
-  const origen = cargar === cargarMedicionApiCompleta ? 'registro' : 'docente';
 
   function opcionesConsulta(medicion) {
     return {
       // Un informe terminado debe volver a cargar las muestras de una captura en curso.
-      queryKey: ['detalle-medicion', usuario, origen, medicion?.id, medicion?.estado],
+      queryKey: claveDetalleMedicion(medicion, origen),
       queryFn: ({ signal }) => cargar(medicion, signal),
     };
   }
 
   const consulta = useQuery({
     ...opcionesConsulta(medicionApiSeleccionada),
-    enabled: Boolean(usaApi && medicionApiSeleccionada?.id),
+    enabled: Boolean(habilitada && medicionApiSeleccionada?.id),
     // Al seleccionar una descarga recién resuelta, reutilizar esa misma lectura.
     staleTime: 1000,
   });
 
   async function cargarDetalle(medicion) {
+    const sesion = versionSesionApi;
     const opciones = { ...opcionesConsulta(medicion), staleTime: 0 };
+    let detalle;
     try {
-      return await cliente.fetchQuery(opciones);
+      detalle = await cliente.fetchQuery(opciones);
     } catch (error) {
-      if (!isCancelledError(error) || leerIdentidadApi()?.identificador !== usuario) throw error;
+      const consultaRetirada = !cliente.getQueryState(opciones.queryKey);
+      if (!isCancelledError(error) || sesion !== versionSesionApi || consultaRetirada) {
+        throw error;
+      }
       // Cambiar la selección cancela el informe, pero no la descarga solicitada.
-      return cliente.fetchQuery(opciones);
+      detalle = await cliente.fetchQuery(opciones);
     }
-  }
-
-  async function retirarDetalle(medicion) {
-    const filtro = { queryKey: opcionesConsulta(medicion).queryKey, exact: true };
-    await cliente.cancelQueries(filtro);
-    cliente.removeQueries(filtro);
+    if (sesion !== versionSesionApi) throw new Error('La sesión ha cambiado');
+    return detalle;
   }
 
   return {
-    medicionApiDetalle: usaApi && medicionApiSeleccionada ? consulta.data ?? null : null,
-    cargarDetalle, retirarDetalle, reintentarDetalle: consulta.refetch,
-    errorDetalle: usaApi && medicionApiSeleccionada && consulta.isError ? 'No se han podido cargar las muestras de esta medición.' : '',
+    medicionApiDetalle: habilitada && medicionApiSeleccionada ? consulta.data ?? null : null,
+    cargarDetalle, reintentarDetalle: consulta.refetch,
+    errorDetalle: habilitada && medicionApiSeleccionada && consulta.isError ? 'No se han podido cargar las muestras de esta medición.' : '',
     cargandoDetalle: consulta.isLoading,
   };
 }
