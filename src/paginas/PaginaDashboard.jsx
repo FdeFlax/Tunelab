@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense } from "react";
 import {
   formatearTiempoFuncionamiento,
   obtenerEnsayoActivo,
@@ -62,22 +62,11 @@ function MedidorPanel({ titulo, valor, maximo, unidad, objetivo, tono = "azul" }
 }
 
 function PaginaDashboard({ onAbrirControl, onAbrirRegistro }) {
-  const [mostrarVisor3d, setMostrarVisor3d] = useState(false);
   const { conexion: conexionTunel } = useConexionTunel();
   const { estadoTunel } = useTunel();
   const ensayoActivo = obtenerEnsayoActivo(estadoTunel);
   const hayError = !estadoTunel.permiteCtrl || Boolean(estadoTunel.errorCaptura);
   const estadoOperativo = obtenerEstadoOperativoTunel(estadoTunel, { conectado: Boolean(conexionTunel?.usuario || conexionTunel?.conectado) });
-
-  useEffect(() => {
-    const temporizador = window.setTimeout(() => {
-      setMostrarVisor3d(true);
-    }, 120);
-
-    return () => {
-      window.clearTimeout(temporizador);
-    };
-  }, []);
 
   const datosContexto = [
     {
@@ -165,13 +154,9 @@ function PaginaDashboard({ onAbrirControl, onAbrirRegistro }) {
               <small>{estadoOperativo.detalle}</small>
             </div>
 
-            {mostrarVisor3d ? (
-              <Suspense fallback={<div className="dash2visorcanvas dash2visorcanvasplaceholder" />}>
-                <VisorTunel className="dash2visorcanvas" modoRendimiento="ligero" {...VISTAS_TUNEL.dashboard} />
-              </Suspense>
-            ) : (
-              <div className="dash2visorcanvas dash2visorcanvasplaceholder" />
-            )}
+            <Suspense fallback={<div className="dash2visorcanvas dash2visorcanvasplaceholder" />}>
+              <VisorTunel className="dash2visorcanvas" {...VISTAS_TUNEL.dashboard} />
+            </Suspense>
           </div>
         </article>
 

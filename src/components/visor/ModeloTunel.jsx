@@ -28,10 +28,6 @@ const PuntosInteres = memo(function PuntosInteres({ puntos, puntoActivoId, onSel
           className={`visorpuntoboton ${
             puntoActivoId === punto.id ? "visorpuntobotonactivo" : ""
           }`}
-          style={{
-            "--desplazamiento-etiqueta-x": punto.desplazamientoEtiqueta?.x || "0px",
-            "--desplazamiento-etiqueta-y": punto.desplazamientoEtiqueta?.y || "0px",
-          }}
           onPointerDown={detenerEventoEtiqueta}
           onClick={(evento) => seleccionarEtiqueta(evento, punto.id)}
         >
@@ -67,7 +63,6 @@ export const ModeloTunel = memo(function ModeloTunel({
 
         if (esCristal) {
           // La transparencia ya está en el GLB. Estos ajustes son de Three.js.
-          copia.depthWrite = false;
           copia.forceSinglePass = true;
         } else if (esPegatina) {
           copia.polygonOffset = true;

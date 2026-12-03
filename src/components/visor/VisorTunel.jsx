@@ -51,34 +51,33 @@ function VisorTunel({
   distanciaMaxima = VISTA.distanciaMaxima,
   zoomHabilitado = true,
   solicitudReinicio = 0,
-  onCambioVistaAlterada = null,
   onInteraccionUsuario = null,
   anguloPolarMinimo = VISTA.anguloPolarMinimo,
   anguloPolarMaximo = VISTA.anguloPolarMaximo,
   velocidadRotacion = VISTA.velocidadRotacion,
   factorFrenado = VISTA.factorFrenado,
-  dprLigeroMaximo = 1.1,
+  dprMaximo = 1.1,
   rotacionModeloY = VISTA.rotacionModeloY,
   escalaModelo = VISTA.escalaModelo,
   desplazamientoModelo = VISTA.desplazamientoModelo,
-  modoRendimiento = "normal",
-  ocultarEtiquetasDuranteInteraccion = false,
+  ocultarEtiquetasDuranteMovimiento = false,
 }) {
-  const controlesRef = useRef(null);
   const contenedorRef = useRef(null);
-  const [interaccionActiva, setInteraccionActiva] = useState(false);
-  const renderLigero = modoRendimiento === "ligero";
-  const mostrarPuntosInteres = !ocultarEtiquetasDuranteInteraccion || !interaccionActiva;
-  const marcarInicioInteraccion = useCallback(() => {
-    if (ocultarEtiquetasDuranteInteraccion) {
-      setInteraccionActiva(true);
-    }
-  }, [ocultarEtiquetasDuranteInteraccion]);
-  const marcarFinInteraccion = useCallback(() => {
-    if (ocultarEtiquetasDuranteInteraccion) {
-      setInteraccionActiva(false);
-    }
-  }, [ocultarEtiquetasDuranteInteraccion]);
+  const temporizadorEtiquetas = useRef(null);
+  const [camaraEnMovimiento, setCamaraEnMovimiento] = useState(false);
+  const mostrarPuntosInteres = !ocultarEtiquetasDuranteMovimiento || !camaraEnMovimiento;
+  const marcarMovimiento = useCallback(() => {
+    if (!ocultarEtiquetasDuranteMovimiento) return;
+    setCamaraEnMovimiento(true);
+    window.clearTimeout(temporizadorEtiquetas.current);
+    // Esperar al último cambio de cámara, incluida la inercia tras soltar el ratón.
+    temporizadorEtiquetas.current = window.setTimeout(() => {
+      setCamaraEnMovimiento(false);
+      temporizadorEtiquetas.current = null;
+    }, 150);
+  }, [ocultarEtiquetasDuranteMovimiento]);
+
+  useEffect(() => () => window.clearTimeout(temporizadorEtiquetas.current), []);
   useEffect(() => {
     const contenedor = contenedorRef.current;
 
@@ -101,10 +100,8 @@ function VisorTunel({
     <div ref={contenedorRef} className={`tunnel-viewer ${className}`.trim()}>
       <Visor3D
         camera={{ position: posicionCamaraInicial, fov: campoVision, near: 0.1, far: 100 }}
-        ligero={renderLigero}
-        dprMaximo={renderLigero ? dprLigeroMaximo : 1.5}
+        dprMaximo={dprMaximo}
         descripcion="Modelo 3D del túnel de viento"
-        controlesRef={controlesRef}
         controles={{
           enableZoom: zoomHabilitado,
           enableDamping: true,
@@ -114,6 +111,9 @@ function VisorTunel({
           minPolarAngle: anguloPolarMinimo,
           maxPolarAngle: anguloPolarMaximo,
           rotateSpeed: velocidadRotacion,
+          onStart: marcarMovimiento,
+          onChange: marcarMovimiento,
+          onEnd: onInteraccionUsuario,
         }}
       >
         <IluminacionLocal />
@@ -124,16 +124,9 @@ function VisorTunel({
         <directionalLight position={[0, -3, 5]} intensity={0.45} />
         <ControladorCamara
           vistaActiva={vistaActiva}
-          controlesRef={controlesRef}
           posicionCamaraInicial={posicionCamaraInicial}
           objetivoCamaraInicial={objetivoCamaraInicial}
-          distanciaMinima={distanciaMinima}
-          distanciaMaxima={distanciaMaxima}
           solicitudReinicio={solicitudReinicio}
-          onCambioVistaAlterada={onCambioVistaAlterada}
-          onInicioInteraccion={marcarInicioInteraccion}
-          onFinInteraccion={marcarFinInteraccion}
-          onInteraccionUsuario={onInteraccionUsuario}
         />
 
         <Suspense fallback={null}>

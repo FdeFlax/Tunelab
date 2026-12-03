@@ -1,5 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Vector3 } from 'three';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import CONFIGURACION_TUNEL from "../../shared/tunel.json";
 import { VISUAL, VISTAS_TUNEL } from "../components/visor/ajustesTunel.js";
 import { obtenerVelocidadMaximaCalibrada, calcularRelacionContraccion } from "../servicios/tunel/fichaTunel.js";
@@ -7,19 +6,9 @@ import { obtenerVelocidadMaximaCalibrada, calcularRelacionContraccion } from "..
 const VisorTunel = lazy(() => import("../components/visor/VisorTunel"));
 
 const { geometria: GEOMETRIA, simulador: SIMULADOR } = CONFIGURACION_TUNEL;
-const GIRO_ADICIONAL_MODELO = VISUAL.inspeccion.giroAdicionalModelo;
 const numero = valor => valor.toLocaleString('es-ES', { maximumFractionDigits: 3 });
 const seccion = ({ anchoM, altoM }) => `${numero(anchoM)} × ${numero(altoM)} m`;
 const VELOCIDAD_MAXIMA = numero(obtenerVelocidadMaximaCalibrada());
-
-const EJE_Y = new Vector3(0, 1, 0);
-const redondearPosicion = vector => vector.toArray().map((v, i) => i === 1 ? v : Number(v.toFixed(2)));
-const rotarCoordenadaY = (posicion, angulo) => redondearPosicion(new Vector3(...posicion).applyAxisAngle(EJE_Y, angulo));
-
-function rotarCamaraAlrededorDeObjetivo(camara, objetivo, angulo) {
-  const centro = new Vector3(...objetivo);
-  return redondearPosicion(new Vector3(...camara).sub(centro).applyAxisAngle(EJE_Y, angulo).add(centro));
-}
 
 const PUNTOS_TUNEL = [
   {
@@ -199,54 +188,15 @@ const PUNTO_VISTA_GENERAL = {
   ],
 };
 
-function crearVistaInspeccion(punto) {
-  if (!punto?.vista) {
-    return null;
-  }
-
-  const [x, y, z] = punto.vista.camara;
-  const [escalaX, escalaY, escalaZ] = punto.escalaVista || VISUAL.inspeccion.escalaVistaPorDefecto;
-  const objetivoGirado = rotarCoordenadaY(punto.vista.objetivo, GIRO_ADICIONAL_MODELO);
-  const camaraEscalada = [
-    Number((x * escalaX).toFixed(2)),
-    Number((y * escalaY).toFixed(2)),
-    Number((z * escalaZ).toFixed(2)),
-  ];
-  const camaraAjustada = punto.giroVistaExtra
-    ? rotarCamaraAlrededorDeObjetivo(camaraEscalada, objetivoGirado, punto.giroVistaExtra)
-    : camaraEscalada;
-
-  return {
-    camara: camaraAjustada,
-    objetivo: objetivoGirado,
-  };
-}
-
 function PaginaInspeccion() {
   const [puntoActivoId, setPuntoActivoId] = useState("");
   const [contadorReinicioVista, setContadorReinicioVista] = useState(0);
-  const [mostrarReinicioVista, setMostrarReinicioVista] = useState(false);
   const [vistaCamaraActiva, setVistaCamaraActiva] = useState(null);
-  const [mostrarVisor3d, setMostrarVisor3d] = useState(false);
   const [desplegableEtiquetasAbierto, setDesplegableEtiquetasAbierto] = useState(false);
   const selectorEtiquetasRef = useRef(null);
 
-  const puntoActivo = useMemo(
-    () =>
-      PUNTOS_TUNEL.find((punto) => punto.id === puntoActivoId) || PUNTO_VISTA_GENERAL,
-    [puntoActivoId]
-  );
-  const vistaPuntoActivo = useMemo(() => crearVistaInspeccion(puntoActivo), [puntoActivo]);
+  const puntoActivo = PUNTOS_TUNEL.find((punto) => punto.id === puntoActivoId) || PUNTO_VISTA_GENERAL;
 
-  useEffect(() => {
-    const temporizador = window.setTimeout(() => {
-      setMostrarVisor3d(true);
-    }, 120);
-
-    return () => {
-      window.clearTimeout(temporizador);
-    };
-  }, []);
   useEffect(() => {
     function cerrarSiSeHaceClickFuera(evento) {
       if (!selectorEtiquetasRef.current?.contains(evento.target)) {
@@ -273,12 +223,15 @@ function PaginaInspeccion() {
     const puntoSeleccionado = PUNTOS_TUNEL.find((punto) => punto.id === puntoId);
 
     setPuntoActivoId(puntoId);
-    setVistaCamaraActiva(crearVistaInspeccion(puntoSeleccionado));
+    // Una nueva solicitud permite volver a enfocar incluso la misma pieza.
+    setVistaCamaraActiva({
+      camara: [...puntoSeleccionado.vista.camara],
+      objetivo: [...puntoSeleccionado.vista.objetivo],
+    });
     setDesplegableEtiquetasAbierto(false);
   }, []);
 
   const gestionarInteraccionManualModelo = useCallback(() => {
-    setMostrarReinicioVista(true);
     setPuntoActivoId("");
     setDesplegableEtiquetasAbierto(false);
   }, []);
@@ -286,7 +239,6 @@ function PaginaInspeccion() {
   const volverAVistaInicial = useCallback(() => {
     setPuntoActivoId("");
     setVistaCamaraActiva(null);
-    setMostrarReinicioVista(false);
     setContadorReinicioVista((valorActual) => valorActual + 1);
     setDesplegableEtiquetasAbierto(false);
   }, []);
@@ -295,27 +247,21 @@ function PaginaInspeccion() {
     <div className="page page--inspeccion">
       <section className="inspescena">
         <div className="inspescenafondo">
-          {mostrarVisor3d ? (
-            <Suspense fallback={<div className="inspescenacanvas inspescenacanvasplaceholder" />}>
-              <VisorTunel
-                className="inspescenacanvas"
-                vistaActiva={vistaCamaraActiva || vistaPuntoActivo}
-                puntosInteres={PUNTOS_TUNEL}
-                puntoActivoId={puntoActivoId}
-                onSeleccionarPunto={seleccionarPunto}
-                {...VISTAS_TUNEL.inspeccion}
-                zoomHabilitado={false}
-                solicitudReinicio={contadorReinicioVista}
-                onCambioVistaAlterada={setMostrarReinicioVista}
-                onInteraccionUsuario={gestionarInteraccionManualModelo}
-                dprLigeroMaximo={1}
-                modoRendimiento="ligero"
-                ocultarEtiquetasDuranteInteraccion
-              />
-            </Suspense>
-          ) : (
-            <div className="inspescenacanvas inspescenacanvasplaceholder" />
-          )}
+          <Suspense fallback={<div className="inspescenacanvas inspescenacanvasplaceholder" />}>
+            <VisorTunel
+              className="inspescenacanvas"
+              vistaActiva={vistaCamaraActiva}
+              puntosInteres={PUNTOS_TUNEL}
+              puntoActivoId={puntoActivoId}
+              onSeleccionarPunto={seleccionarPunto}
+              {...VISTAS_TUNEL.inspeccion}
+              zoomHabilitado={false}
+              solicitudReinicio={contadorReinicioVista}
+              onInteraccionUsuario={gestionarInteraccionManualModelo}
+              dprMaximo={1}
+              ocultarEtiquetasDuranteMovimiento
+            />
+          </Suspense>
         </div>
 
         <div className="inspescenalateral">
@@ -364,9 +310,7 @@ function PaginaInspeccion() {
 
         <button
           type="button"
-          className={`inspreset ${
-            mostrarReinicioVista ? "inspresetvisible" : ""
-          }`}
+          className="inspreset"
           onClick={volverAVistaInicial}
         >
           Volver a la posición inicial

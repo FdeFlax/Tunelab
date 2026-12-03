@@ -27,72 +27,63 @@ export const VISUAL = {
     "anguloPolarMaximo": 1.95,
     "factorFrenado": 0.1,
     "escalaModelo": 1.76,
-    "giroAdicionalModelo": 0.7853981633974483,
-    "escalaVistaPorDefecto": [1.22, 1.1, 1.25]
+    "rotacionModeloY": 0.4353981633974483
   },
   "puntosInspeccion": {
     "embocadura": {
       "posicion": [-2.1, 0.7, 0],
       "vista": {
-        "camara": [5.6, 0.66, 7.65],
-        "objetivo": [-2.2, 0, 0.82]
-      },
-      "escalaVista": [1.34, 1.1, 1.42],
-      "giroVistaExtra": -0.9599310885968813
+        "camara": [-3.26, 0.73, 14.09],
+        "objetivo": [-0.98, 0, 2.14]
+      }
     },
     "camara-estabilizacion": {
       "posicion": [-1.42, 0.5, 0],
       "vista": {
-        "camara": [1.8, 0.9, 7.2],
-        "objetivo": [-1.35, 0, 0.5]
+        "camara": [2.2, 0.99, 9],
+        "objetivo": [-0.6, 0, 1.31]
       }
     },
     "contraccion": {
       "posicion": [-1.25, 0.9, 0.04],
       "vista": {
-        "camara": [3.8, 0.95, 6.4],
-        "objetivo": [-0.55, 0, 0.08]
+        "camara": [4.64, 1.04, 8],
+        "objetivo": [-0.33, 0, 0.45]
       }
     },
     "seccion-ensayo": {
       "posicion": [-0.08, 0.5, -0.02],
       "vista": {
-        "camara": [4.4, 0.9, 5.7],
-        "objetivo": [0.82, 0, -0.02]
+        "camara": [5.37, 0.99, 7.13],
+        "objetivo": [0.57, 0, -0.59]
       }
     },
     "difusor-adaptador": {
       "posicion": [1.08, 0.58, 0],
       "vista": {
-        "camara": [4.85, 2.15, 5.1],
-        "objetivo": [1.38, -0.15, -0.28]
+        "camara": [5.92, 2.37, 6.38],
+        "objetivo": [0.78, -0.15, -1.17]
       }
     },
     "brida-conexion": {
       "posicion": [1.78, 0.62, -0.08],
       "vista": {
-        "camara": [4.95, 1.35, 5.75],
-        "objetivo": [1.78, 0, -0.12]
+        "camara": [6.04, 1.49, 7.19],
+        "objetivo": [1.17, 0, -1.34]
       }
     },
     "turbomaquina": {
       "posicion": [2.18, 0.52, 0.02],
       "vista": {
-        "camara": [4.9, 0.9, 3.35],
-        "objetivo": [2.2, 0, 0.82]
-      },
-      "giroVistaExtra": 0.7853981633974483
+        "camara": [8.51, 0.99, -0.04],
+        "objetivo": [2.14, 0, -0.98]
+      }
     }
   }
 };
 
-export function parametrosVisor(visual, vista = 'visor') {
-  const { giroAdicionalModelo = 0, escalaVistaPorDefecto: _escala, ...opciones } = {
-    ...visual.visor, ...visual[vista],
-  };
-  return { ...opciones, rotacionModeloY: opciones.rotacionModeloY + giroAdicionalModelo };
-}
-
-export const VISTAS_TUNEL = Object.fromEntries(
-  ['visor', 'dashboard', 'inspeccion'].map(vista => [vista, parametrosVisor(VISUAL, vista)])
-);
+export const VISTAS_TUNEL = {
+  visor: VISUAL.visor,
+  dashboard: { ...VISUAL.visor, ...VISUAL.dashboard },
+  inspeccion: { ...VISUAL.visor, ...VISUAL.inspeccion },
+};

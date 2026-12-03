@@ -40,14 +40,14 @@ function AccesoCamara({ controlesRef, descripcion, permitirGiro }) {
   return null;
 }
 
-export default function Visor3D({ camera, controlesRef, controles = {}, ligero = true, dprMaximo = 1.5, gl = {}, descripcion = 'Modelo 3D interactivo', children }) {
+export default function Visor3D({ camera, controlesRef, controles = {}, dprMaximo = 1.5, gl = {}, descripcion = 'Modelo 3D interactivo', children }) {
   const controlesInternos = useRef(null);
   const referencia = controlesRef || controlesInternos;
   return (
     <LimiteVisor>
       <Canvas
         camera={camera}
-        frameloop={ligero ? 'demand' : 'always'}
+        frameloop="demand"
         dpr={[1, dprMaximo]}
         fallback={<p>Vista 3D no disponible en este navegador.</p>}
         gl={{ outputColorSpace: SRGBColorSpace, toneMapping: ACESFilmicToneMapping, toneMappingExposure: 1.2,
