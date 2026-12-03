@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { LIMITES_GLB, geometriaAjustada, maximoTamano, evaluarObjeto } from '../servicios/modelos3d.js';
+import { LIMITES_GLB, geometriaAjustada, evaluarObjeto } from '../servicios/modelos3d.js';
 import { ORIENTACIONES, cortarCampo, limitesPlano, pintarPlano, gradienteRapidez } from './mapasFlujo.js';
 import { useFlujo } from './flujo.js';
 import VistaObjeto from './vistaObjeto.jsx';
@@ -42,26 +42,19 @@ export default function Laboratorio() {
   const [modelo, setModelo] = useState(null);
   const [parametros, setParametros] = useState(null);
   const [consigna, setConsigna] = useState(null);
-  const [tamanoElegido, setTamanoElegido] = useState(null);
-  const tamanoValido = tamanoElegido === null || (Number.isFinite(tamanoElegido) && tamanoElegido > 0);
+  const [tamanoElegido, setTamanoElegido] = useState(20);
+  const tamanoValido = Number.isFinite(tamanoElegido) && tamanoElegido > 0;
   const objeto = useMemo(() => {
     if (!modelo || !tamanoValido) return null;
-    let tamano = tamanoElegido ?? 20;
-    let ajuste = geometriaAjustada(modelo.positions, tamano);
-    const maximo = parametros ? maximoTamano(ajuste.dimensions, tamano, parametros) : null;
-    if (tamanoElegido === null && maximo !== null && tamano > maximo) {
-      tamano = maximo;
-      ajuste.geometry.dispose();
-      ajuste = geometriaAjustada(modelo.positions, tamano);
-    }
+    const ajuste = geometriaAjustada(modelo.positions, tamanoElegido);
     return {
       geometria: ajuste.geometry,
       posiciones: ajuste.geometry.attributes.position.array,
       medidas: ajuste.dimensions,
       nombre: modelo.nombre,
-      tamano,
+      tamano: tamanoElegido,
     };
-  }, [modelo, parametros, tamanoElegido, tamanoValido]);
+  }, [modelo, tamanoElegido, tamanoValido]);
   useEffect(() => () => objeto?.geometria.dispose(), [objeto]);
   const flujo = useFlujo(cargando ? null : objeto, consigna);
   useEffect(() => {
@@ -112,7 +105,7 @@ export default function Laboratorio() {
         if (version !== importacion.current.version) return;
         if (data.error) return terminar(data.error);
         setModelo({ ...data, nombre: archivoGlb.name });
-        setTamanoElegido(null);
+        setTamanoElegido(20);
         terminar();
       };
       importacion.current.temporizador = setTimeout(() => {
@@ -145,10 +138,6 @@ export default function Laboratorio() {
     || cargando
     || flujo.activo
     || Boolean(revision.motivo);
-  let mensajeCarga = avisoCarga;
-  if (!mensajeCarga && tamanoElegido === null && objeto?.tamano < 20) {
-    mensajeCarga = `Tamaño reducido a ${numero(objeto.tamano)} cm para que el objeto quepa en la sección.`;
-  }
   let contenidoResultado;
   if (flujo.campo) {
     contenidoResultado = <div className="planos-flujo">
@@ -188,13 +177,13 @@ export default function Laboratorio() {
       {modelo && <div className="entrada-flujo">
         <label htmlFor="tamano-objeto">Tamaño del objeto (cm)</label>
         <input id="tamano-objeto" type="number" min={parametros?.minimoObjetoCm} max={parametros ? Math.max(...parametros.maximosObjetoCm) : undefined} step="any"
-          value={tamanoElegido ?? objeto?.tamano ?? 20} disabled={cargando || flujo.activo || !parametros}
+          value={tamanoElegido} disabled={cargando || flujo.activo || !parametros}
           aria-invalid={!tamanoValido || revision.titulo === 'Revisa el tamaño'} aria-describedby="ayuda-tamano detalle-bloqueo-flujo detalle-limites-flujo"
           onChange={e => setTamanoElegido(e.target.value === '' ? '' : Number(e.target.value))} />
         <span id="ayuda-tamano">Longitud del lado mayor. Se mantienen las proporciones.</span>
         {objeto && <p className="medidas-objeto ayuda" aria-live="polite">Longitud: {numero(objeto.medidas[0])} cm · Altura: {numero(objeto.medidas[1])} cm · Ancho: {numero(objeto.medidas[2])} cm</p>}
       </div>}
-      <p id="estado-carga" role="status" className="ayuda">{mensajeCarga}</p>
+      <p id="estado-carga" role="status" className="ayuda">{avisoCarga}</p>
       {revision.titulo && <div className="bloqueo-flujo" role="status"><strong>{revision.titulo}</strong><p id="detalle-bloqueo-flujo">{revision.motivo}</p>{revision.detalles && <p id="detalle-limites-flujo">{revision.detalles}</p>}</div>}
       <div className="estado-calculo" hidden={!aviso}><p id="estado-flujo" className="ayuda" role="status">{aviso}</p></div>
     </section>

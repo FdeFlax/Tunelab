@@ -14,9 +14,9 @@ function PaginaRegistro() {
     errorApi, errorOperacion, archivoImportado, errorImportacion, importando,
     busquedaEnsayos, setBusquedaEnsayos, busquedaMediciones,
     setBusquedaMediciones, ensayosApiFiltrados, medicionesApiFiltradas, apiDisponible,
-    usaApi, hayEnsayosGuardados, hayEnsayosVisibles,
+    hayEnsayosGuardados, hayEnsayosVisibles,
     ensayoApiSeleccionado, medicionApiSeleccionada,
-    medicionSeleccionada, seleccionarEnsayoApi, importarArchivo, cerrarInformeImportado,
+    medicionApiDetalle, seleccionarEnsayoApi, importarArchivo, cerrarInformeImportado,
     descargarMedicionRegistro, descargarMedicionApiRegistro,
     borrarMedicionApiRegistro, borrarMedicionRegistro,
     descargarEnsayoApiRegistro, borrarEnsayoApiRegistro,
@@ -49,142 +49,150 @@ function PaginaRegistro() {
         {errorImportacion && <p className="reg2errorlinea" role="alert">{errorImportacion}</p>}
       </section>
 
-      {!archivoImportado && <section className="reg2navegador">
-        <div className="reg2panel reg2panelensayos">
-          <header className="reg2panelcabecera">
-            <h3>Ensayos guardados</h3>
-          </header>
-
-          <BusquedaRegistro
-            etiqueta="Buscar ensayos"
-            valor={busquedaEnsayos}
-            onBuscar={setBusquedaEnsayos}
+      {archivoImportado ? (
+        <section className="reg2panel reg2paneldetalle">
+          <InformeMedicionComun
+            key="archivo"
+            medicion={archivoImportado.medicion}
+            titulo="Informe importado"
+            nombreEnsayo={archivoImportado.ensayo.nombre}
           />
+        </section>
+      ) : <>
+        <section className="reg2navegador">
+          <div className="reg2panel reg2panelensayos">
+            <header className="reg2panelcabecera">
+              <h3>Ensayos guardados</h3>
+            </header>
 
-          {errorApi ? (
-            <p className="reg2errorlinea">No se ha podido conectar con la base de datos.</p>
-          ) : null}
-          {errorOperacion && <p className="reg2errorlinea" role="alert">{errorOperacion}</p>}
-
-          {hayEnsayosVisibles ? (
-            <div className="reg2lista reg2listaensayos">
-              <div className="lista-scroll-contenido">
-                {apiDisponible && ensayosApiFiltrados.map((ensayo) => {
-                  const esSeleccionado = usaApi && ensayo.id === ensayoApiSeleccionado?.id;
-                  const totalMediciones = conteoMedicionesApi[ensayo.id] ?? ensayo.total_mediciones ?? 0;
-
-                  return (
-                    <article
-                      key={"api-" + ensayo.id}
-                      className={"reg2item reg2itemensayo " + (esSeleccionado ? "reg2itemseleccionado" : "")}
-                      onClick={() => seleccionarEnsayoApi(ensayo.id)}
-                    >
-                      <strong>{ensayo.nombre}</strong>
-                      <span className="reg2itemfecha">
-                        {formatearFecha(ensayo.creado_en)} · {formatearHora(ensayo.creado_en)}
-                      </span>
-                      <span className="reg2itemcodigo">
-                        {totalMediciones} {totalMediciones === 1 ? "medición" : "mediciones"}
-                      </span>
-                      <AccionesRegistro
-                        nombre="ensayo"
-                        mostrarTitulo
-                        onDescargar={() => descargarEnsayoApiRegistro(ensayo)}
-                        onBorrar={() => borrarEnsayoApiRegistro(ensayo)}
-                      />
-                    </article>
-                  );
-                })}
-              </div>
-            </div>
-          ) : (
-            <EstadoVacioRegistro2
-              texto={hayEnsayosGuardados ? "No hay ensayos que coincidan con la busqueda." : "Todavia no hay ensayos guardados."}
+            <BusquedaRegistro
+              etiqueta="Buscar ensayos"
+              valor={busquedaEnsayos}
+              onBuscar={setBusquedaEnsayos}
             />
-          )}
-        </div>
 
-        <div className="reg2panel reg2panelmediciones">
-          <header className="reg2panelcabecera">
-            <h3>Mediciones del ensayo</h3>
-            {usaApi && ensayoApiSeleccionado ? (
-              <span className="reg2panelcontador">
-                {busquedaMediciones.trim()
-                  ? `${medicionesApiFiltradas.length} de ${medicionesApi.length} mediciones`
-                  : `${medicionesApi.length} mediciones`}
-              </span>
+            {errorApi ? (
+              <p className="reg2errorlinea">No se ha podido conectar con la base de datos.</p>
             ) : null}
-          </header>
+            {errorOperacion && <p className="reg2errorlinea" role="alert">{errorOperacion}</p>}
 
-          <BusquedaRegistro
-            etiqueta="Buscar mediciones"
-            valor={busquedaMediciones}
-            onBuscar={setBusquedaMediciones}
-          />
+            {hayEnsayosVisibles ? (
+              <div className="reg2lista reg2listaensayos">
+                <div className="lista-scroll-contenido">
+                  {ensayosApiFiltrados.map((ensayo) => {
+                    const esSeleccionado = ensayo.id === ensayoApiSeleccionado?.id;
+                    const totalMediciones = conteoMedicionesApi[ensayo.id] ?? ensayo.total_mediciones ?? 0;
 
-          {usaApi && ensayoApiSeleccionado ? (
-              <>
-                {medicionesApiFiltradas.length ? (
-                  <div className="reg2lista reg2listamediciones">
-                    <div className="lista-scroll-contenido">
-                      {medicionesApiFiltradas.map((medicion) => {
-                        const estaSeleccionada = medicion.id === medicionApiSeleccionada?.id;
+                    return (
+                      <article
+                        key={ensayo.id}
+                        className={"reg2item reg2itemensayo " + (esSeleccionado ? "reg2itemseleccionado" : "")}
+                        onClick={() => seleccionarEnsayoApi(ensayo.id)}
+                      >
+                        <strong>{ensayo.nombre}</strong>
+                        <span className="reg2itemfecha">
+                          {formatearFecha(ensayo.creado_en)} · {formatearHora(ensayo.creado_en)}
+                        </span>
+                        <span className="reg2itemcodigo">
+                          {totalMediciones} {totalMediciones === 1 ? "medición" : "mediciones"}
+                        </span>
+                        <AccionesRegistro
+                          nombre="ensayo"
+                          mostrarTitulo
+                          onDescargar={() => descargarEnsayoApiRegistro(ensayo)}
+                          onBorrar={() => borrarEnsayoApiRegistro(ensayo)}
+                        />
+                      </article>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : (
+              <EstadoVacioRegistro2
+                texto={hayEnsayosGuardados ? "No hay ensayos que coincidan con la busqueda." : "Todavia no hay ensayos guardados."}
+              />
+            )}
+          </div>
 
-                        return (
-                          <article
-                            key={medicion.id}
-                            className={`reg2item reg2itemmedicion ${estaSeleccionada ? "reg2itemseleccionado" : ""}`}
-                            role="button"
-                            tabIndex={0}
-                            onClick={() => setMedicionApiSeleccionadaId(medicion.id)}
-                            onKeyDown={(evento) => {
-                              if (evento.key === "Enter" || evento.key === " ") {
-                                setMedicionApiSeleccionadaId(medicion.id);
-                              }
-                            }}
-                          >
-                            <strong>{medicion.nombre}</strong>
-                            <span>{formatearFecha(medicion.creado_en)} - {formatearHora(medicion.creado_en)}</span>
-                            <span>Duracion {formatearTiempoFuncionamiento(medicion.duracion_segundos || 0)}</span>
-                            <span>Velocidad media {numeroInforme(medicion.velocidad_media)} m/s</span>
-                            <AccionesRegistro
-                              nombre={medicion.nombre}
-                              etiqueta="Acciones de la medicion"
-                              onDescargar={() => descargarMedicionApiRegistro(medicion)}
-                              onBorrar={() => borrarMedicionApiRegistro(medicion)}
-                            />
-                          </article>
-                        );
-                      })}
-                    </div>
+          <div className="reg2panel reg2panelmediciones">
+            <header className="reg2panelcabecera">
+              <h3>Mediciones del ensayo</h3>
+              {apiDisponible && ensayoApiSeleccionado ? (
+                <span className="reg2panelcontador">
+                  {busquedaMediciones.trim()
+                    ? `${medicionesApiFiltradas.length} de ${medicionesApi.length} mediciones`
+                    : `${medicionesApi.length} mediciones`}
+                </span>
+              ) : null}
+            </header>
+
+            <BusquedaRegistro
+              etiqueta="Buscar mediciones"
+              valor={busquedaMediciones}
+              onBuscar={setBusquedaMediciones}
+            />
+
+            {apiDisponible && ensayoApiSeleccionado ? (
+              medicionesApiFiltradas.length ? (
+                <div className="reg2lista reg2listamediciones">
+                  <div className="lista-scroll-contenido">
+                    {medicionesApiFiltradas.map((medicion) => {
+                      const estaSeleccionada = medicion.id === medicionApiSeleccionada?.id;
+
+                      return (
+                        <article
+                          key={medicion.id}
+                          className={`reg2item reg2itemmedicion ${estaSeleccionada ? "reg2itemseleccionado" : ""}`}
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => setMedicionApiSeleccionadaId(medicion.id)}
+                          onKeyDown={(evento) => {
+                            if (evento.key === "Enter" || evento.key === " ") {
+                              setMedicionApiSeleccionadaId(medicion.id);
+                            }
+                          }}
+                        >
+                          <strong>{medicion.nombre}</strong>
+                          <span>{formatearFecha(medicion.creado_en)} - {formatearHora(medicion.creado_en)}</span>
+                          <span>Duracion {formatearTiempoFuncionamiento(medicion.duracion_segundos || 0)}</span>
+                          <span>Velocidad media {numeroInforme(medicion.velocidad_media)} m/s</span>
+                          <AccionesRegistro
+                            nombre={medicion.nombre}
+                            etiqueta="Acciones de la medicion"
+                            onDescargar={() => descargarMedicionApiRegistro(medicion)}
+                            onBorrar={() => borrarMedicionApiRegistro(medicion)}
+                          />
+                        </article>
+                      );
+                    })}
                   </div>
-                ) : (
-                  <EstadoVacioRegistro2 texto={busquedaMediciones.trim()
-                    ? "No hay mediciones que coincidan con la busqueda."
-                    : "Este ensayo existe, pero aun no tiene mediciones guardadas."} />
-                )}
-              </>
-          ) : (
-            <EstadoVacioRegistro2 texto="Selecciona un ensayo para ver sus mediciones." />
-          )}
-        </div>
-      </section>}
+                </div>
+              ) : (
+                <EstadoVacioRegistro2 texto={busquedaMediciones.trim()
+                  ? "No hay mediciones que coincidan con la busqueda."
+                  : "Este ensayo existe, pero aun no tiene mediciones guardadas."} />
+              )
+            ) : (
+              <EstadoVacioRegistro2 texto="Selecciona un ensayo para ver sus mediciones." />
+            )}
+          </div>
+        </section>
 
-      <section className="reg2panel reg2paneldetalle">
-        {errorDetalle && usaApi && medicionApiSeleccionada && <div role="alert">
-          <p>{errorDetalle}</p>
-          <button type="button" className="reg2boton reg2botonsecundario" onClick={() => reintentarDetalle()}>Reintentar carga</button>
-        </div>}
-        <InformeMedicionComun
-          key={archivoImportado ? "archivo" : "api"}
-          cargando={usaApi && Boolean(medicionApiSeleccionada) && cargandoDetalle}
-          medicion={medicionSeleccionada}
-          titulo={archivoImportado ? "Informe importado" : "Informe de medición"}
-          onDescargar={usaApi && medicionSeleccionada ? descargarMedicionRegistro : null}
-          onBorrar={usaApi && medicionSeleccionada ? borrarMedicionRegistro : null}
-          nombreEnsayo={(archivoImportado ? archivoImportado.ensayo.nombre : ensayoApiSeleccionado?.nombre) || ""}
-        />
-      </section>
+        <section className="reg2panel reg2paneldetalle">
+          {errorDetalle && <div role="alert">
+            <p>{errorDetalle}</p>
+            <button type="button" className="reg2boton reg2botonsecundario" onClick={() => reintentarDetalle()}>Reintentar carga</button>
+          </div>}
+          <InformeMedicionComun
+            key="api"
+            cargando={apiDisponible && cargandoDetalle}
+            medicion={medicionApiDetalle}
+            onDescargar={medicionApiDetalle ? descargarMedicionRegistro : null}
+            onBorrar={medicionApiDetalle ? borrarMedicionRegistro : null}
+            nombreEnsayo={ensayoApiSeleccionado?.nombre || ""}
+          />
+        </section>
+      </>}
     </div>
   );
 }

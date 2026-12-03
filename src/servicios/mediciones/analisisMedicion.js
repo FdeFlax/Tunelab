@@ -4,18 +4,48 @@ export const numeroInforme = (valor, decimales = 3) => esNumero(valor)
   ? valor.toLocaleString("es-ES", { maximumFractionDigits: decimales }) : "—";
 
 export function resumirValores(valores = []) {
-  let n = 0, media = 0, m2 = 0, minima = Infinity, maxima = -Infinity;
+  let n = 0;
+  let suma = 0;
+  let minima = Infinity;
+  let maxima = -Infinity;
   for (const valor of valores) {
     if (!esNumero(valor)) continue;
     n++;
-    const delta = valor - media;
-    media += delta / n;
-    m2 += delta * (valor - media);
+    suma += valor;
     minima = Math.min(minima, valor);
     maxima = Math.max(maxima, valor);
   }
-  return { n, media: n ? media : null, minima: n ? minima : null, maxima: n ? maxima : null,
-    desviacion: n > 1 ? Math.sqrt(m2 / (n - 1)) : null };
+  return {
+    n,
+    media: n ? suma / n : null,
+    minima: n ? minima : null,
+    maxima: n ? maxima : null,
+  };
+}
+
+// Calcula a partir de las muestras; cada origen conserva sus valores guardados y redondeos.
+export function analizarMuestras(muestras = []) {
+  const serie = campo => resumirValores(muestras.map(muestra => muestra[campo]));
+  const resumen = campo => {
+    const { media, maxima, minima } = serie(campo);
+    return { media, maxima, minima };
+  };
+  const velocidad = resumen("velMs");
+  return {
+    velocidad: {
+      ...velocidad,
+      estabilidad: velocidad.maxima == null ? null : velocidad.maxima - velocidad.minima,
+    },
+    temperatura: resumen("tempC"),
+    potencia: resumen("potPct"),
+    tecnicos: {
+      frecuenciaMedia: serie("frecHz").media,
+      corrienteMedia: serie("corrA").media,
+      rpmMedia: serie("rpm").media,
+      presionMediaPa: serie("presionPa").media,
+      caudalMedioM3s: serie("caudalM3s").media,
+    },
+  };
 }
 
 export function describirConsigna(medicion) {
@@ -78,9 +108,9 @@ export function prepararSerie(datos = []) {
   return segmentos;
 }
 
-export function prepararGrafica({ nombre, color, datos }) {
+export function prepararGrafica({ nombre, datos }) {
   const datasets = prepararSerie(datos).map(segmento => ({
-    label: nombre, borderColor: color, pointRadius: segmento.length === 1 ? 3 : 0,
+    label: nombre, pointRadius: segmento.length === 1 ? 3 : 0,
     data: segmento.map(p => ({ x: p.segundo, y: p.valor })),
   }));
   return {

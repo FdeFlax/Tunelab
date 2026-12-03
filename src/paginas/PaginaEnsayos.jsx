@@ -119,7 +119,7 @@ function PaginaEnsayos({ onAbrirControl, onCrearEnsayo }) {
       return actuales.map(e => e.id === ensayo.id ? { ...e, ...ensayo } : e);
     });
     if (nuevo) {
-      accionesTunel.activarEnsayo(`api-ensayo-${ensayo.id}`);
+      accionesTunel.activarEnsayo(ensayo.id);
     }
     await cliente.invalidateQueries(filtro);
   }
@@ -189,7 +189,7 @@ function PaginaEnsayos({ onAbrirControl, onCrearEnsayo }) {
     }
 
     edicion.mutate({
-      id: ensayoActivo.apiId,
+      id: ensayoActivo.id,
       datos: {
         nombre: formEditar.nombre.trim(),
         objetivo: formEditar.objetivo.trim(),

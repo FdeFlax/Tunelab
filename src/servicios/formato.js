@@ -7,11 +7,6 @@ export function formatearNumero(valor, decimales = 3) {
   return Number(valor).toLocaleString("es-ES", { maximumFractionDigits: decimales, useGrouping: false });
 }
 
-export function calcularMedia(valores = []) {
-  if (!valores.length) return 0;
-  return valores.reduce((acumulado, valor) => acumulado + valor, 0) / valores.length;
-}
-
 // MySQL guarda fechas UTC sin zona; la API las serializa sin el sufijo Z.
 export function fechaApi(fecha) {
   if (typeof fecha !== "string") return new Date(fecha);

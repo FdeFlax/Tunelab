@@ -15,7 +15,11 @@ def identificar_modelo(parametros=FLUJO):
 
 
 MODELO = identificar_modelo()
-MAX_BYTES = 200_000 * 9 * 4
+BYTES_TRIANGULO = 3 * 3 * 4  # Tres vértices, tres coordenadas y cuatro bytes por float32.
+MIN_TRIANGULOS = 4
+MAX_TRIANGULOS = 200_000
+MIN_BYTES = MIN_TRIANGULOS * BYTES_TRIANGULO
+MAX_BYTES = MAX_TRIANGULOS * BYTES_TRIANGULO
 PASOS = FLUJO['pasos']
 MALLA = tuple(FLUJO['malla'])
 PASO_CM = FLUJO['pasoCm']
@@ -24,11 +28,15 @@ ORIGEN_CM = FLUJO['origenCm']
 VELOCIDAD_RED_BASE = FLUJO['velocidadRedBase']
 FORMATO_CAMPO = "rapidez-f32le-xyz-v1"
 BYTES_CAMPO = math.prod(MALLA) * 4
-MAX_RESULTADO_BYTES = 4 * ((BYTES_CAMPO + 2) // 3) + 300_000
+BYTES_CAMPO_BASE64 = 4 * ((BYTES_CAMPO + 2) // 3)
+MAX_RESULTADO_BYTES = BYTES_CAMPO_BASE64 + 300_000
 
 
 def validar_geometria(datos):
-    if not 4 * 9 * 4 <= len(datos) <= MAX_BYTES or len(datos) % 36:
+    tamano = len(datos)
+    tamano_valido = MIN_BYTES <= tamano <= MAX_BYTES
+    triangulos_completos = tamano % BYTES_TRIANGULO == 0
+    if not tamano_valido or not triangulos_completos:
         raise ValueError("Envía una superficie triangulada de hasta 200.000 triángulos.")
     valores = array("f")
     valores.frombytes(datos)
@@ -56,7 +64,7 @@ def validar_resultado(datos, parametros=FLUJO):
             or campo.get("origen_cm") != ORIGEN_CM or campo.get("paso_cm") != PASO_CM):
         raise ValueError("El volumen no tiene las dimensiones o el formato esperados.")
     codificado = campo.get("datos")
-    if not isinstance(codificado, str) or len(codificado) != 4 * ((BYTES_CAMPO + 2) // 3):
+    if not isinstance(codificado, str) or len(codificado) != BYTES_CAMPO_BASE64:
         raise ValueError("El volumen está incompleto.")
     try:
         raw = base64.b64decode(codificado, validate=True)

@@ -21,24 +21,22 @@ const magnitudes = {
   temperatura: { titulo: "Temperatura", unidad: "°C" },
 };
 
-export function GraficaMedicion({ titulo, color, unidad = "", datos = VACIO,
-  yDesdeCero = false, tramos = VACIO, marcas = VACIO, mostrarResumen = true, alto = 220, interactiva = false }) {
+function GraficaMedicion({ titulo, unidad = "", datos = VACIO,
+  yDesdeCero = false, tramos = VACIO, marcas = VACIO }) {
   const lienzo = useRef(null);
   const instancia = useRef(null);
   const consulta = useRef(-1);
   const [lectura, setLectura] = useState(null);
-  const grafica = useMemo(() => prepararGrafica({ nombre: titulo, color, datos }), [titulo, color, datos]);
+  const grafica = useMemo(() => prepararGrafica({ nombre: titulo, datos }), [titulo, datos]);
   const resumen = grafica.resumen;
   const total = resumen.n;
 
   useEffect(() => {
     const estilos = getComputedStyle(lienzo.current);
-    const resolverColor = valor => valor?.startsWith('var(')
-      ? estilos.getPropertyValue(valor.slice(4, -1)).trim() : valor || '#1e506d';
-    const series = grafica.datasets.map(serie => {
-      const colorSerie = resolverColor(serie.borderColor);
-      return { ...serie, borderColor: colorSerie, backgroundColor: colorSerie };
-    });
+    const color = estilos.getPropertyValue('--primary').trim() || '#1e506d';
+    const series = grafica.datasets.map(serie => ({
+      ...serie, borderColor: color, backgroundColor: color,
+    }));
     const chart = new Chart(lienzo.current, {
       type: 'line',
       data: { datasets: series },
@@ -54,7 +52,7 @@ export function GraficaMedicion({ titulo, color, unidad = "", datos = VACIO,
           point: { radius: 0, hoverRadius: 4 },
         },
         interaction: { mode: 'nearest', axis: 'x', intersect: false },
-        events: interactiva ? ['mousemove', 'mouseout', 'click', 'touchstart', 'touchmove'] : [],
+        events: ['mousemove', 'mouseout', 'click', 'touchstart', 'touchmove'],
         scales: {
           x: {
             type: 'linear',
@@ -70,7 +68,7 @@ export function GraficaMedicion({ titulo, color, unidad = "", datos = VACIO,
         },
         plugins: {
           tooltip: {
-            enabled: interactiva,
+            enabled: true,
             callbacks: {
               title: items => `${numeroInforme(items[0].parsed.x, 2)} s`,
               label: item => `${item.dataset.label}: ${numeroInforme(item.parsed.y)} ${unidad.trim()}`,
@@ -107,7 +105,7 @@ export function GraficaMedicion({ titulo, color, unidad = "", datos = VACIO,
       chart.destroy();
       instancia.current = null;
     };
-  }, [grafica, yDesdeCero, tramos, marcas, interactiva, unidad]);
+  }, [grafica, yDesdeCero, tramos, marcas, unidad]);
 
   function consultarConTeclado(evento) {
     const chart = instancia.current;
@@ -149,19 +147,19 @@ export function GraficaMedicion({ titulo, color, unidad = "", datos = VACIO,
     {tramos.length > 0 && <div className="analisis-leyenda-flujo">
       <span className="analisis-leyenda-estable">Flujo estable</span>
     </div>}
-    <div className="analisis-grafica-lienzo" style={{ height: alto }}>
-      <canvas ref={lienzo} role="img" tabIndex={interactiva ? 0 : undefined}
-        aria-label={`${titulo} durante la medición. ${total} valores válidos. Los huecos no se interpolan. ${interactiva ? "Flechas, Inicio y Fin para consultar muestras." : ""}`}
-        onKeyDown={interactiva ? consultarConTeclado : undefined} />
+    <div className="analisis-grafica-lienzo" style={{ height: 280 }}>
+      <canvas ref={lienzo} role="img" tabIndex={0}
+        aria-label={`${titulo} durante la medición. ${total} valores válidos. Los huecos no se interpolan. Flechas, Inicio y Fin para consultar muestras.`}
+        onKeyDown={consultarConTeclado} />
     </div>
     <span className="solo-lector" aria-live="polite">{lectura?.grafica === grafica ? lectura.texto : ""}</span>
-    {mostrarResumen && <footer className="analisis-grafica-pie">
+    <footer className="analisis-grafica-pie">
       <table aria-label={`Estadísticas de ${titulo.toLowerCase()}`}>
         <thead><tr><th scope="col">Media</th><th scope="col">Mínimo</th><th scope="col">Máximo</th></tr></thead>
         <tbody><tr><td>{numeroInforme(resumen?.media)}{unidad}</td><td>{numeroInforme(resumen?.minima)}{unidad}</td><td>{numeroInforme(resumen?.maxima)}{unidad}</td></tr></tbody>
       </table>
       {total < datos.length && <span className="analisis-nota">{datos.length - total} sin dato</span>}
-    </footer>}
+    </footer>
   </article>;
 }
 
@@ -281,8 +279,8 @@ function ContenidoInforme({
         </label>
       </div>}
       {vista === "grafica" && <section className="analisis-seccion" aria-label="Evolución de la medición">
-        <GraficaMedicion key={magnitud} titulo={variable.titulo} color="var(--primary)" unidad={` ${variable.unidad}`}
-          datos={trazas[magnitud] || []} tramos={tramos} marcas={marcas} alto={280} yDesdeCero={magnitud !== "temperatura"} interactiva />
+        <GraficaMedicion key={magnitud} titulo={variable.titulo} unidad={` ${variable.unidad}`}
+          datos={trazas[magnitud] || []} tramos={tramos} marcas={marcas} yDesdeCero={magnitud !== "temperatura"} />
       </section>}
       {vista === "muestras" && <TablaMuestrasComun muestras={muestras} />}
 

@@ -39,7 +39,7 @@ export default function useRegistro() {
     ensayos: ensayosApi, setEnsayos: setEnsayosApi, ensayo: ensayoApiSeleccionado,
     setEnsayoId: setEnsayoApiSeleccionadoId, mediciones: medicionesGuardadas,
     setMediciones: setMedicionesApi, conteos: conteoMedicionesApi,
-    medicionId: medicionApiSeleccionadaId, setMedicionId: setMedicionApiSeleccionadaId,
+    medicion: medicionApiSeleccionada, setMedicionId: setMedicionApiSeleccionadaId,
     error: errorApi, recargar: cargarEnsayosApi,
   } = useCatalogoEnsayos({ listarEnsayos: listarEnsayosApi, listarMediciones: listarMedicionesEnsayoApi,
     mensajeError: "No se ha podido conectar con MySQL." });
@@ -64,12 +64,8 @@ export default function useRegistro() {
   const hayEnsayosGuardados = apiDisponible && ensayosApi.length > 0;
   const hayEnsayosVisibles = apiDisponible && ensayosApiFiltrados.length > 0;
 
-  const medicionApiSeleccionada =
-    medicionesApi.find((medicion) => medicion.id === medicionApiSeleccionadaId) ||
-    null;
   const { medicionApiDetalle, cargarDetalle, retirarDetalle, reintentarDetalle, errorDetalle, cargandoDetalle } =
     useDetalleMedicion(medicionApiSeleccionada, usaApi);
-  const medicionSeleccionada = archivoImportado ? archivoImportado.medicion : medicionApiDetalle;
 
   function seleccionarEnsayoApi(idEnsayo) {
     setEnsayoApiSeleccionadoId(idEnsayo);
@@ -96,11 +92,11 @@ export default function useRegistro() {
   }
 
   function descargarMedicionRegistro() {
-    if (!usaApi || !medicionSeleccionada) return;
+    if (!usaApi || !medicionApiDetalle) return;
 
     descargarArchivoMed({
       ensayo: ensayoApiSeleccionado,
-      medicion: medicionSeleccionada,
+      medicion: medicionApiDetalle,
     });
   }
 
@@ -185,9 +181,9 @@ export default function useRegistro() {
     errorApi, errorOperacion, archivoImportado, errorImportacion, importando,
     busquedaEnsayos, setBusquedaEnsayos, busquedaMediciones,
     setBusquedaMediciones, ensayosApiFiltrados, medicionesApiFiltradas, apiDisponible,
-    usaApi, hayEnsayosGuardados, hayEnsayosVisibles,
+    hayEnsayosGuardados, hayEnsayosVisibles,
     ensayoApiSeleccionado, medicionApiSeleccionada,
-    medicionSeleccionada, seleccionarEnsayoApi, importarArchivo, cerrarInformeImportado,
+    medicionApiDetalle, seleccionarEnsayoApi, importarArchivo, cerrarInformeImportado,
     descargarMedicionRegistro, descargarMedicionApiRegistro,
     borrarMedicionApiRegistro, borrarMedicionRegistro,
     descargarEnsayoApiRegistro, borrarEnsayoApiRegistro,

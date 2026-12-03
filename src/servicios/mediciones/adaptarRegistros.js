@@ -1,12 +1,11 @@
 import { calcularMagnitudesDerivadas } from "../tunel/fichaTunel.js";
-import { calcularMedia, formatearFecha, formatearHora, formatearFechaHora, redondear } from "../formato.js";
-import { resumirValores } from "./analisisMedicion.js";
+import { formatearFecha, formatearHora, formatearFechaHora, redondear } from "../formato.js";
+import { analizarMuestras } from "./analisisMedicion.js";
 
 const numero = valor => valor == null ? null : Number(valor);
 const redondearOpcional = valor => valor == null ? null : redondear(valor);
 
-function resumirSerie(valores, media, maxima, minima) {
-  const calculado = resumirValores(valores);
+function resumirSerie(calculado, media, maxima, minima) {
   return {
     media: redondearOpcional(media ?? calculado.media),
     maxima: redondearOpcional(maxima ?? calculado.maxima),
@@ -41,24 +40,18 @@ function convertirMedicion(medicion, muestrasApi, docente) {
       fuente: "api",
     };
   });
-  const valores = (campo) => muestras.map((muestra) => muestra[campo]);
-  const velocidades = valores("velMs");
+  const calculado = analizarMuestras(muestras);
   const resumenVelocidad = resumirSerie(
-    velocidades, medicion.velocidad_media, medicion.velocidad_maxima, medicion.velocidad_minima
+    calculado.velocidad, medicion.velocidad_media, medicion.velocidad_maxima, medicion.velocidad_minima
   );
-  const extremos = velocidades.some(v => v != null) ? resumirValores(velocidades) : resumenVelocidad;
-  const estabilidad = extremos.maxima != null && extremos.minima != null
-    ? redondear(Math.max(0, extremos.maxima - extremos.minima))
-    : null;
-  const mediaTecnica = (campo, decimales = 1) => {
-    const serie = valores(campo).filter((valor) => valor != null && Number.isFinite(Number(valor)));
-    if (!serie.length) return null;
-    const media = calcularMedia(serie);
-    return decimales === 0 ? Math.round(media) : redondear(media, decimales);
-  };
+  let estabilidad = calculado.velocidad.estabilidad;
+  if (estabilidad == null && resumenVelocidad.maxima != null && resumenVelocidad.minima != null) {
+    estabilidad = Math.max(0, resumenVelocidad.maxima - resumenVelocidad.minima);
+  }
+  const tecnicos = calculado.tecnicos;
 
   return {
-    id: docente ? medicion.id : `api-medicion-${medicion.id}`,
+    id: medicion.id,
     nombre: medicion.nombre,
     estado: medicion.estado,
     fuente: medicion.fuente,
@@ -74,22 +67,22 @@ function convertirMedicion(medicion, muestrasApi, docente) {
     objPotPct: numero(medicion.potencia_objetivo),
     velocidad: {
       ...resumenVelocidad,
-      estabilidad,
+      estabilidad: redondearOpcional(estabilidad),
     },
-    temperatura: resumirSerie(valores("tempC"), medicion.temperatura_media),
-    potencia: resumirSerie(valores("potPct"), medicion.potencia_media),
+    temperatura: resumirSerie(calculado.temperatura, medicion.temperatura_media),
+    potencia: resumirSerie(calculado.potencia, medicion.potencia_media),
     tecnicos: {
-      presionMediaPa: mediaTecnica("presionPa"),
-      caudalMedioM3s: mediaTecnica("caudalM3s"),
-      frecuenciaMedia: mediaTecnica("frecHz"),
-      corrienteMedia: mediaTecnica("corrA"),
-      rpmMedia: mediaTecnica("rpm", 0),
+      presionMediaPa: redondearOpcional(tecnicos.presionMediaPa),
+      caudalMedioM3s: redondearOpcional(tecnicos.caudalMedioM3s),
+      frecuenciaMedia: redondearOpcional(tecnicos.frecuenciaMedia),
+      corrienteMedia: redondearOpcional(tecnicos.corrienteMedia),
+      rpmMedia: tecnicos.rpmMedia == null ? null : Math.round(tecnicos.rpmMedia),
     },
     muestras,
   };
 }
 
-// Cada vista mantiene sus identificadores, formatos y campos actuales.
+// Cada vista mantiene su presentación de las fechas.
 export function crearMedicionDesdeApi(medicion, muestrasApi = []) {
   return convertirMedicion(medicion, muestrasApi, false);
 }
@@ -100,8 +93,7 @@ export function crearDetalleMedicionDocente(medicion, muestrasApi = []) {
 
 export function crearEnsayoDesdeApi(ensayo) {
   return {
-    id: `api-ensayo-${ensayo.id}`,
-    apiId: ensayo.id,
+    id: ensayo.id,
     nombre: ensayo.nombre,
     objetivo: ensayo.objetivo || 'Sin objetivo definido',
     descripcion: ensayo.descripcion || '',

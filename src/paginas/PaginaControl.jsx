@@ -59,7 +59,7 @@ function PaginaControl() {
     : tieneConexion
       ? "conectado"
       : "sinconectar";
-  const ensayoInforme = tunel.ensayos.find(e => e.apiId === tunel.capturaApi?.ensayo_id);
+  const ensayoInforme = tunel.ensayos.find(e => e.id === tunel.capturaApi?.ensayo_id);
   const { cargarDetalle } = useDetalleMedicion(null, false);
   const operacionInforme = useMutation({
     mutationFn: async (operacion) => {

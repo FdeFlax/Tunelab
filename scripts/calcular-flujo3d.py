@@ -21,30 +21,22 @@ from app.flujo3d_datos import (
 from app.configuracion_tunel import TUNEL, parametros_flujo
 
 
-def evento(**datos):
-    mensaje = json.dumps(datos, ensure_ascii=True, allow_nan=False)
-    print("TUNELAB_FLOW " + mensaje, flush=True)
-
-
 def calcular(ruta_entrada, ruta_salida, parametros=FLUJO):
     if parametros['aire']['velocidadMs'] <= 0:
         raise ValueError('El túnel está en reposo. Selecciona una consigna mayor que cero para calcular.')
     from flujo3d_geometria import preparar_solido
 
     inicio = perf_counter()
-    evento(fase="preparando", paso=0, mensaje="Preparando el motor 3D…")
     cache = preparar_entorno()
 
     datos = ruta_entrada.read_bytes()
     medidas = validar_geometria(datos)
-    evento(fase="geometria", paso=0,mensaje="Convirtiendo el objeto en un sólido para el cálculo…")
     puntos, geometria = preparar_solido(datos, MALLA)
     velocidad_entrada = VELOCIDAD_RED_BASE
 
     motor, id_objeto = preparar_simulacion(cache, puntos, velocidad_entrada)
     resultado = ejecutar_simulacion(motor, id_objeto, puntos, velocidad_entrada, inicio, parametros['viscosidadRed'])
     guardar_resultado(ruta_salida, medidas, geometria, resultado, inicio, parametros)
-    evento(fase="completado", paso=PASOS, mensaje="Mapas calculados.")
 
 
 def preparar_entorno():
@@ -138,7 +130,7 @@ def ejecutar_simulacion(motor, id_objeto, puntos_solidos, velocidad_entrada, ini
     segundos_preparacion = perf_counter() - inicio
     inicio_calculo = perf_counter()
 
-    # Se comprueban los resultados y se informa del progreso cada 200 pasos.
+    # Se comprueban los resultados cada 200 pasos.
     for primer_paso in range(0, PASOS, 200):
         fin_bloque = min(primer_paso + 200, PASOS)
         for paso in range(primer_paso, fin_bloque):
@@ -177,8 +169,6 @@ def ejecutar_simulacion(motor, id_objeto, puntos_solidos, velocidad_entrada, ini
             "densidad_max": float(densidad_max),
             "rapidez_max": float(rapidez_max),
         })
-        evento(fase="calculando", paso=fin_bloque,
-               mensaje=f"Calculando flujo: {fin_bloque} de {PASOS} pasos…")
 
     segundos_calculo = perf_counter() - inicio_calculo
     return {
@@ -247,12 +237,13 @@ if __name__ == "__main__":
             )
         calcular(args.input, args.output, parametros)
     except ValueError as error:
-        evento(fase="error", mensaje=str(error))
+        args.output.write_text(json.dumps({"error": str(error)}, ensure_ascii=True), encoding="utf-8")
         raise SystemExit(2)
     except Exception:
         import traceback
 
         traceback.print_exc()
-        evento(fase="error",
-               mensaje="El motor 3D no ha podido terminar. Consulta el registro del servidor.")
+        args.output.write_text(json.dumps({
+            "error": "El motor 3D no ha podido terminar. Consulta el registro del servidor."
+        }, ensure_ascii=True), encoding="utf-8")
         raise SystemExit(1)

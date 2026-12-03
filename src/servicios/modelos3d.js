@@ -38,36 +38,44 @@ function comprobarGLB(buffer) {
   return bytesBin;
 }
 
-function prepararDescripcion(json, bytesBin) {
+function validarModeloGLB(json, bytesBin) {
   const estructuraSimple = ['scenes', 'nodes', 'meshes', 'buffers'].every(propiedad =>
     Array.isArray(json[propiedad]) && json[propiedad].length === 1);
   const datosPresentes = Array.isArray(json.accessors) && Array.isArray(json.bufferViews);
   if (!estructuraSimple || !datosPresentes) {
     throw new Error('Exporta una sola escena y un único objeto de malla con su geometría incluida.');
   }
+  const elementosNoAdmitidos = ['materials', 'textures', 'images', 'animations', 'skins', 'cameras', 'extensionsUsed', 'extensionsRequired'];
+  const contieneOtrosElementos = elementosNoAdmitidos.some(propiedad =>
+    json[propiedad] !== undefined && (!Array.isArray(json[propiedad]) || json[propiedad].length > 0));
+  if (contieneOtrosElementos || json.extensions) {
+    throw new Error('Exporta solo geometría: sin materiales, texturas, animaciones, cámaras ni extensiones.');
+  }
   const escena = json.scenes[0];
   const nodo = json.nodes[0];
   const malla = json.meshes[0];
   const escenaSimple = (json.scene ?? 0) === 0 && Array.isArray(escena?.nodes) &&
-    escena.nodes.length === 1 && escena.nodes[0] === 0;
-  const nodoSimple = nodo?.mesh === 0 && nodo.children === undefined && nodo.skin === undefined && !nodo.extensions;
-  const mallaSimple = Array.isArray(malla?.primitives) && malla.primitives.length === 1;
+    escena.nodes.length === 1 && escena.nodes[0] === 0 && !escena.extensions;
+  const nodoSimple = nodo?.mesh === 0 && nodo.children === undefined && nodo.skin === undefined &&
+    nodo.camera === undefined && !nodo.extensions;
+  const mallaSimple = Array.isArray(malla?.primitives) && malla.primitives.length === 1 && !malla.extensions;
   if (!escenaSimple || !nodoSimple || !mallaSimple) {
     throw new Error('Se necesita una malla sin jerarquías ni esqueletos, con un único grupo de triángulos.');
   }
-  const matrizAplicada = nodo.matrix === undefined || new Matrix4().fromArray(nodo.matrix).equals(new Matrix4());
-  if (!matrizAplicada) {
-    throw new Error('Aplica las transformaciones en Blender antes de exportar.');
-  }
   const buffer = json.buffers[0];
-  const bufferIncluido = buffer?.uri === undefined && entero(buffer?.byteLength, 1, bytesBin);
+  const bufferIncluido = buffer?.uri === undefined && entero(buffer?.byteLength, 1, bytesBin) && !buffer.extensions;
   const superficie = malla.primitives[0];
-  const triangulosSimples = superficie && (superficie.mode ?? 4) === 4 && !superficie.targets && !superficie.extensions;
+  const triangulosSimples = superficie && (superficie.mode ?? 4) === 4 &&
+    superficie.material === undefined && !superficie.targets && !superficie.extensions;
   if (!bufferIncluido || !triangulosSimples) {
     throw new Error('Exporta triángulos estáticos sin compresión y con los datos incluidos en el GLB.');
   }
+  const soloPosiciones = superficie.attributes?.POSITION !== undefined && Object.keys(superficie.attributes).length === 1;
+  if (!soloPosiciones) {
+    throw new Error('Exporta solo las posiciones de la malla. Desactiva las normales, UV, colores y tangentes al exportar.');
+  }
 
-  // Solo se revisan las posiciones y los índices que realmente se cargarán.
+  // GLTFLoader lee la geometría; aquí se limitan sus referencias y rangos antes de cargarla.
   for (const [indice, tipo] of [[superficie.attributes?.POSITION, 'VEC3'], [superficie.indices, 'SCALAR']]) {
     if (indice === undefined && tipo === 'SCALAR') continue;
     const accesor = json.accessors[indice];
@@ -91,15 +99,6 @@ function prepararDescripcion(json, bytesBin) {
       throw new Error('Los datos geométricos están fuera de su bloque binario.');
     }
   }
-  // Materiales, texturas, animaciones y atributos no usados se descartan antes de cargar.
-  const descripcion = {
-    asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }],
-    nodes: [{ mesh: 0, translation: nodo.translation, rotation: nodo.rotation, scale: nodo.scale }],
-    meshes: [{ primitives: [{ attributes: { POSITION: superficie.attributes.POSITION }, indices: superficie.indices, mode: 4 }] }],
-    buffers: [{ byteLength: buffer.byteLength }], bufferViews: json.bufferViews, accessors: json.accessors,
-  };
-  for (const propiedad of Object.keys(json)) delete json[propiedad];
-  Object.assign(json, descripcion);
 }
 
 export async function importarGLB(buffer) {
@@ -110,7 +109,7 @@ export async function importarGLB(buffer) {
   let resultado;
   let geometria;
   cargador.register(lector => {
-    prepararDescripcion(lector.json, bytesBin);
+    validarModeloGLB(lector.json, bytesBin);
     return { name: 'TunelabGeometria' };
   });
   try {
@@ -174,22 +173,6 @@ export function geometriaAjustada(posiciones, tamanoCm) {
   geometria.computeBoundingBox();
   geometria.computeVertexNormals();
   return { geometry: geometria, dimensions: geometria.boundingBox.getSize(new Vector3()).toArray() };
-}
-
-export function maximoTamano(medidas, tamano, config) {
-  const medidasValidas = Array.isArray(medidas) && medidas.length === 3 &&
-    medidas.every(dimension => Number.isFinite(dimension) && dimension >= 0) &&
-    medidas.some(dimension => dimension > 0);
-  if (!Number.isFinite(tamano) || tamano <= 0 || !medidasValidas) return null;
-  const paso = Math.min(0.5, config.pasoCm / 2);
-  const margen = Math.min(0.01, config.pasoCm / 100);
-  let limite = Infinity;
-  for (let eje = 0; eje < 3; eje++) {
-    if (medidas[eje] === 0) continue;
-    const maximoEje = tamano * (config.maximosObjetoCm[eje] - margen) / medidas[eje];
-    limite = Math.min(limite, maximoEje);
-  }
-  return Number((Math.floor(limite / paso) * paso).toFixed(8));
 }
 
 const numero = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 });

@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { consultaTunel, estadoDesdeConsulta, ejecutarOrdenTunel } from "../servicios/tunel/tunelApi";
 import { conectarTunelApi, desconectarTunelApi, verConexionTunelApi } from "../servicios/api/controlApi";
 import { leerIdentidadApi, versionSesionApi } from "../servicios/api/clienteApi";
+import { claveCatalogoEnsayos } from "../servicios/api/registroApi";
 import { crearEnsayoDesdeApi } from "../servicios/mediciones/adaptarRegistros";
 import { useEnsayosPersistidos } from "./useEnsayos";
 import useBorradorSincronizado from "./useBorradorSincronizado";
@@ -42,7 +43,7 @@ export function useEstadoTunel() {
     }
   }, [cliente, usuario, rol, capturaId, estadoCaptura]);
 
-  const ensayoCapturando = `api-ensayo-${data?.captura?.ensayo_id}`;
+  const ensayoCapturando = data?.captura?.ensayo_id ?? null;
   if (estadoTunel.medActiva && seleccion !== ensayoCapturando) seleccionarEnsayo(ensayoCapturando);
 
   const catalogo = useEnsayosPersistidos();
@@ -52,7 +53,7 @@ export function useEstadoTunel() {
   if (!estadoTunel.medActiva && !ensayos.some(ensayo => ensayo.id === ensayoActivoId)) {
     ensayoActivoId = ensayos[0]?.id ?? null;
   }
-  const ensayoCaptura = ensayos.find(ensayo => ensayo.apiId === estadoTunel.capturaApi?.ensayo_id);
+  const ensayoCaptura = ensayos.find(ensayo => ensayo.id === estadoTunel.capturaApi?.ensayo_id);
   let resumenUltMed = estadoTunel.resumenUltMed;
   if (resumenUltMed) {
     resumenUltMed = { ...resumenUltMed, ensayoNombre: ensayoCaptura?.nombre || "" };
@@ -80,7 +81,8 @@ export function useEstadoTunel() {
       apagarTunel: () => orden.mutateAsync({ accion: "apagar", clave }),
       eliminarMedicion: id => orden.mutateAsync({ accion: "borrar", datos: id, clave }),
       activarEnsayo(id) {
-        if (!estadoTunel.medActiva && ensayos.some(ensayo => ensayo.id === id)) seleccionarEnsayo(id);
+        const catalogoActual = cliente.getQueryData([...claveCatalogoEnsayos(), "ensayos"]) ?? [];
+        if (!estadoTunel.medActiva && catalogoActual.some(ensayo => ensayo.id === id)) seleccionarEnsayo(id);
       },
     },
   };

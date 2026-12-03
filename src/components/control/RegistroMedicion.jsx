@@ -18,7 +18,7 @@ export function BotonMedicion({ tunel, puedeOperar, ocupado = "", bloqueado = tr
 }
 
 function SelectorEnsayo({ ensayo, tunel, acciones, bloqueado = false, motivo }) {
-  const ensayos = (tunel.ensayos || []).filter(e => e.apiId);
+  const ensayos = tunel.ensayos || [];
   const deshabilitado = bloqueado || Boolean(tunel.medActiva) || !ensayos.length;
   return <label className="cont2campo">
     <span>Ensayo asociado</span>
@@ -34,14 +34,14 @@ function SelectorEnsayo({ ensayo, tunel, acciones, bloqueado = false, motivo }) 
 }
 
 export default function RegistroMedicion(props) {
-  return <FormularioMedicion key={props.ensayo?.apiId ?? "sin-ensayo"} {...props} />;
+  return <FormularioMedicion key={props.ensayo?.id ?? "sin-ensayo"} {...props} />;
 }
 
 function FormularioMedicion({ ensayo, tunel, acciones, puedeOperar, onSolicitarInicio, comprobacionPendiente }) {
   const consultaMediciones = useQuery({
-    queryKey: [...claveCatalogoEnsayos(), "mediciones", ensayo?.apiId],
-    queryFn: ({ signal }) => listarMedicionesEnsayoApi(ensayo.apiId, signal),
-    enabled: Boolean(ensayo?.apiId),
+    queryKey: [...claveCatalogoEnsayos(), "mediciones", ensayo?.id],
+    queryFn: ({ signal }) => listarMedicionesEnsayoApi(ensayo.id, signal),
+    enabled: Boolean(ensayo?.id),
     staleTime: 30000,
     refetchOnWindowFocus: "always",
   });
@@ -77,7 +77,7 @@ function FormularioMedicion({ ensayo, tunel, acciones, puedeOperar, onSolicitarI
       return;
     }
     setError("");
-    onSolicitarInicio({ ensayo_id: ensayo.apiId, ...formulario, nombre: formulario.nombre.trim() });
+    onSolicitarInicio({ ensayo_id: ensayo.id, ...formulario, nombre: formulario.nombre.trim() });
   }
 
   async function detener() {

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { strToU8, zipSync } from 'fflate';
 import { formatearFecha, formatearHora, redondear } from "../formato.js";
-import { resumirValores } from "../mediciones/analisisMedicion.js";
+import { analizarMuestras } from "../mediciones/analisisMedicion.js";
 
 const FORMATO_MEDICION_TUNELAB = "tunelab.medicion";
 export const VERSION_FORMATO_MEDICION = "1.3";
@@ -70,30 +70,21 @@ function validar(esquema, valor, campo) {
   throw new Error(`El campo ${[campo, ...error.path].join('.')} ${error.message}.`);
 }
 
-function calcularResumenDesdeMuestras({ muestras }) {
-  const serie = campo => resumirValores(muestras.map(m => m[campo]));
-  const resumen = campo => {
-    const { media, maxima, minima } = serie(campo);
-    return Object.fromEntries(Object.entries({ media, maxima, minima }).map(([k, v]) => [k, v == null ? null : redondear(v)]));
-  };
-  const v = serie("velMs");
-  const media = campo => { const valor = serie(campo).media; return valor == null ? null : redondear(valor); };
-  return {
-    velocidad: { ...resumen("velMs"), estabilidad: v.n ? redondear(v.maxima - v.minima) : null },
-    temperatura: resumen("tempC"), potencia: resumen("potPct"),
-    tecnicos: { frecuenciaMedia: media("frecHz"), corrienteMedia: media("corrA"), rpmMedia: media("rpm"),
-      presionMediaPa: media("presionPa"), caudalMedioM3s: media("caudalM3s") },
-  };
-}
-
 function conservarResumen(original, calculado) {
-  if (!esObjeto(original)) return calculado;
-  return Object.fromEntries(Object.entries(calculado).map(([grupo, valores]) => [grupo,
-    Object.fromEntries(Object.entries(valores).map(([campo, valor]) => {
+  if (!esObjeto(original)) original = {};
+  const resumen = {};
+  for (const [grupo, valores] of Object.entries(calculado)) {
+    resumen[grupo] = {};
+    for (const [campo, valor] of Object.entries(valores)) {
       const guardado = original[grupo]?.[campo];
-      return [campo, guardado === null || (typeof guardado === "number" && Number.isFinite(guardado)) ? guardado : valor];
-    })),
-  ]));
+      if (guardado === null || (typeof guardado === "number" && Number.isFinite(guardado))) {
+        resumen[grupo][campo] = guardado;
+      } else {
+        resumen[grupo][campo] = valor == null ? null : redondear(valor);
+      }
+    }
+  }
+  return resumen;
 }
 
 const esquemaEnsayo = z.object({
@@ -151,7 +142,7 @@ export function crearDocumentoMedicionTunelab({
     exportadoEn: new Date().toISOString(),
     fuenteTunel: FUENTES_TUNEL_VALIDAS.has(medicion.fuente) ? medicion.fuente : "desconocida",
     ensayo: {
-      id: ensayo?.apiId ?? (typeof ensayo?.id === "number" ? ensayo.id : undefined),
+      id: ensayo?.id,
       nombre: ensayo?.nombre || "Ensayo sin nombre",
       objetivo: ensayo?.objetivo || "",
       descripcion: ensayo?.descripcion || "",
@@ -249,9 +240,7 @@ export function normalizarDocumentoMedicionTunelab(documento, nombreArchivo = ""
   const muestras = validar(esquemaMuestras, documento.muestras, 'muestras');
   const medicionBase = validar(esquemaMedicion, documento.medicion, 'medicion');
   const exportadoEn = validar(textoLimitado(LIMITES_TEXTO.exportadoEn), documento.exportadoEn, 'exportadoEn');
-  const resumenCalculado = conservarResumen(documento.medicion.resumen, calcularResumenDesdeMuestras({
-    muestras,
-  }));
+  const resumenCalculado = conservarResumen(documento.medicion.resumen, analizarMuestras(muestras));
   const fuenteTunel = FUENTES_TUNEL_VALIDAS.has(documento.fuenteTunel)
     ? documento.fuenteTunel
     : "desconocida";
