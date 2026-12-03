@@ -180,7 +180,8 @@ class CapturadorTunel:
                     arrancando = True
                     self.controlador.encender(0)
                     estado = self.controlador.aplicar_consigna(datos.consigna)
-                    self.controlador.iniciar_medicion()
+                    if not self.controlador.leer_estado()["encendido"]:
+                        raise RuntimeError("El tunel debe estar encendido antes de medir")
                     medicion = Medicion(
                         ensayo_id=ensayo.id,
                         nombre=datos.nombre,

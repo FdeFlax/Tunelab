@@ -20,9 +20,7 @@ def calcular_velocidad_por_potencia(potencia: float) -> float:
 
 @dataclass
 class EstadoTunel:
-    conectado_fisico: bool
     encendido: bool
-    midiendo: bool
     potencia_objetivo: float
     potencia_aplicada: float
     velocidad_ms: float
@@ -46,9 +44,7 @@ class ControladorTunelSimulado:
         self._estable_desde = None
         self._inicio_marcha = None
         self._estado = EstadoTunel(
-            conectado_fisico=True,
             encendido=False,
-            midiendo=False,
             potencia_objetivo=SIMULADOR["consignaInicialPct"],
             potencia_aplicada=0,
             velocidad_ms=0,
@@ -92,24 +88,8 @@ class ControladorTunelSimulado:
     def apagar(self) -> dict:
         with self._bloqueo:
             self._estado.encendido = False
-            self._estado.midiendo = False
             # No forzamos la potencia aplicada a cero: el variador simulado
             # la reduce con la misma rampa que usa al acelerar.
-            self._actualizar_lecturas()
-            return asdict(self._estado)
-
-    def iniciar_medicion(self) -> dict:
-        with self._bloqueo:
-            if not self._estado.encendido:
-                raise RuntimeError("El tunel debe estar encendido antes de medir")
-
-            self._estado.midiendo = True
-            self._actualizar_lecturas()
-            return asdict(self._estado)
-
-    def detener_medicion(self) -> dict:
-        with self._bloqueo:
-            self._estado.midiendo = False
             self._actualizar_lecturas()
             return asdict(self._estado)
 

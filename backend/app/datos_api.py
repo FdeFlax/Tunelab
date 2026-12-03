@@ -101,9 +101,7 @@ class TunelConexionRespuesta(BaseModel):
     model_config = {"from_attributes": True}
 
 class TunelEstadoRespuesta(BaseModel):
-    conectado_fisico: bool
     encendido: bool
-    midiendo: bool
     potencia_objetivo: float
     potencia_aplicada: float
     velocidad_ms: float

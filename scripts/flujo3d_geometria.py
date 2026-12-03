@@ -14,10 +14,14 @@ def preparar_solido(datos, shape=MALLA, paso_cm=PASO_CM):
     components = mesh.split(only_watertight=False)
     if len(components) > 64 or any(not part.is_volume for part in components):
         raise ValueError("Las piezas deben ser volúmenes cerrados con sus caras orientadas hacia fuera (máximo 64 piezas).")
-    # Trimesh subdivides long triangles before voxelization. Bound that work too.
-    longest = np.linalg.norm(mesh.triangles - np.roll(mesh.triangles, 1, axis=1), axis=2).max(axis=1)
-    subdivisions = np.maximum(0, np.ceil(np.log2(np.maximum(longest, 0.5) / 0.5)))
-    if np.sum(4.0 ** subdivisions) > 2_000_000:
+    # Trimesh subdivide los triángulos largos antes de voxelizar: limitamos ese trabajo.
+    lados = mesh.triangles - np.roll(mesh.triangles, 1, axis=1)
+    longitudes_lados = np.linalg.norm(lados, axis=2)
+    lado_mayor = longitudes_lados.max(axis=1)
+    proporcion_lado = np.maximum(lado_mayor, 0.5) / 0.5
+    subdivisiones = np.maximum(0, np.ceil(np.log2(proporcion_lado)))
+    triangulos_estimados = np.sum(4.0 ** subdivisiones)
+    if triangulos_estimados > 2_000_000:
         raise ValueError("La superficie exige demasiada preparación para esta prueba. Reduce el tamaño o simplifica la malla.")
     mesh.apply_translation((np.asarray(shape) - 1) / 2)
     solid = np.rint(mesh.voxelized(pitch=1.0, max_iter=8).fill().points).astype(int)

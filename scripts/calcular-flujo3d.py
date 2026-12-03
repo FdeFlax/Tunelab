@@ -35,7 +35,7 @@ def calcular(ruta_entrada, ruta_salida, parametros):
     velocidad_entrada = VELOCIDAD_RED_BASE
 
     motor, id_objeto = preparar_simulacion(cache, puntos, velocidad_entrada)
-    resultado = ejecutar_simulacion(motor, id_objeto, puntos, velocidad_entrada, inicio, parametros['viscosidadRed'])
+    resultado = ejecutar_simulacion(motor, id_objeto, puntos, velocidad_entrada, parametros['viscosidadRed'])
     guardar_resultado(ruta_salida, medidas, geometria, resultado, inicio, parametros)
 
 
@@ -108,7 +108,7 @@ def preparar_simulacion(cache, puntos_solidos, velocidad_entrada):
     return motor, id_objeto
 
 
-def ejecutar_simulacion(motor, id_objeto, puntos_solidos, velocidad_entrada, inicio, viscosidad):
+def ejecutar_simulacion(motor, id_objeto, puntos_solidos, velocidad_entrada, viscosidad):
     import numpy as np
     import warp as wp
 
@@ -126,16 +126,14 @@ def ejecutar_simulacion(motor, id_objeto, puntos_solidos, velocidad_entrada, ini
     fluido = ~solidos
     # Relajación LBM: tau = 0.5 + 3ν y omega = 1/tau. Véase docs/ARRANQUE_LOCAL.md.
     omega = 1.0 / (0.5 + 3.0 * viscosidad)
-    comprobaciones = []
-    segundos_preparacion = perf_counter() - inicio
-    inicio_calculo = perf_counter()
 
-    # Se comprueban los resultados cada 200 pasos.
-    for primer_paso in range(0, PASOS, 200):
-        fin_bloque = min(primer_paso + 200, PASOS)
-        for paso in range(primer_paso, fin_bloque):
-            f0, f1 = motor(f0, f1, mascara_contorno, mascara_faltantes, omega, paso)
-            f0, f1 = f1, f0
+    # Se comprueban los resultados cada 200 pasos y al terminar.
+    for paso in range(PASOS):
+        f0, f1 = motor(f0, f1, mascara_contorno, mascara_faltantes, omega, paso)
+        f0, f1 = f1, f0
+        pasos_completados = paso + 1
+        if pasos_completados % 200 != 0 and pasos_completados != PASOS:
+            continue
 
         motor.macroscopic(f0, densidad, velocidad)
         wp.synchronize()
@@ -154,31 +152,20 @@ def ejecutar_simulacion(motor, id_objeto, puntos_solidos, velocidad_entrada, ini
         )
         if not flujo_valido:
             print(
-                f"XLB paso {fin_bloque}: densidad=[{densidad_min}, {densidad_max}], "
+                f"XLB paso {pasos_completados}: densidad=[{densidad_min}, {densidad_max}], "
                 f"rapidez maxima={rapidez_max}, viscosidad de red={viscosidad}",
                 file=sys.stderr, flush=True,
             )
             raise ValueError(
-                f"El cálculo no es estable con esta geometría y resolución (paso {fin_bloque}). "
+                f"El cálculo no es estable con esta geometría y resolución (paso {pasos_completados}). "
                 "No se ha generado un mapa. Las condiciones medidas se conservan; "
                 "este caso necesita revisar la resolución y el modelo numérico."
             )
-        comprobaciones.append({
-            "paso": fin_bloque,
-            "densidad_min": float(densidad_min),
-            "densidad_max": float(densidad_max),
-            "rapidez_max": float(rapidez_max),
-        })
-
-    segundos_calculo = perf_counter() - inicio_calculo
     return {
         "volumen": crear_volumen(rapidez, solidos, velocidad_entrada),
         "modelo_colision": type(motor.collision).__name__,
         "coeficiente_smagorinsky": motor.collision.smagorinsky_coef,
-        "comprobaciones": comprobaciones,
         "velocidad_red": velocidad_entrada,
-        "preparacion_s": round(segundos_preparacion, 2),
-        "calculo_s": round(segundos_calculo, 2),
     }
 
 
@@ -204,7 +191,6 @@ def guardar_resultado(ruta, medidas, geometria, resultado, inicio, parametros):
         "malla": MALLA,
         "seccion_cm": SECCION_CM,
         "medidas_objeto_cm": medidas,
-        "velocidad_relativa": 1.0,
         "viscosidad_red": parametros['viscosidadRed'],
         "reynolds_lado_mayor": round(
             resultado["velocidad_red"] * (max(medidas) / PASO_CM) / parametros['viscosidadRed'], 1
