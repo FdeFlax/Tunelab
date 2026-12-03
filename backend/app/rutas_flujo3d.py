@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from starlette.concurrency import run_in_threadpool
 
 from app.configuracion import configuracion
-from app.configuracion_tunel import TUNEL, parametros_flujo
+from app.configuracion_tunel import parametros_flujo
 from app.flujo3d_datos import MAX_BYTES, identificar_modelo, validar_geometria
 from app.flujo3d_trabajos import FlujoOcupado
 from app.usuario_actual import obtener_usuario_actual
@@ -42,7 +42,7 @@ router.add_api_route("/capacidad", capacidad, methods=["GET"])
 
 def condiciones_calculo(consigna):
     try:
-        return parametros_flujo(TUNEL, consigna)
+        return parametros_flujo(consigna)
     except ValueError as error:
         raise HTTPException(422, str(error)) from error
 
@@ -63,7 +63,7 @@ async def calcular(request: Request, modelo: str | None = Query(None),
     if length is not None and (not length.isdecimal() or int(length) > MAX_BYTES):
         raise HTTPException(413, "La geometría supera el límite de 200.000 triángulos.")
     try:
-        id = gestor.reservar(usuario.id)
+        id = gestor.reservar(usuario.id, parametros)
     except FlujoOcupado as error:
         raise HTTPException(409, str(error)) from error
     try:
@@ -76,7 +76,7 @@ async def calcular(request: Request, modelo: str | None = Query(None),
                 chunks.append(chunk)
         data = b"".join(chunks)
         await run_in_threadpool(validar_geometria, data)
-        return gestor.enviar(id, data, python_motor(), parametros)
+        return gestor.enviar(id, data, python_motor())
     except (ValueError, TimeoutError) as error:
         gestor.abandonar(id)
         raise HTTPException(422, str(error) or "La recepción del objeto ha tardado demasiado.") from error

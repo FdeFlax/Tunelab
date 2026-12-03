@@ -14,14 +14,14 @@ from time import perf_counter
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 from app.flujo3d_datos import (
-    FLUJO, MALLA, PASOS, FORMATO_CAMPO,
+    MALLA, PASOS, FORMATO_CAMPO,
     VELOCIDAD_RED_BASE, PASO_CM, SECCION_CM, ORIGEN_CM,
     validar_geometria, identificar_modelo,
 )
-from app.configuracion_tunel import TUNEL, parametros_flujo
+from app.configuracion_tunel import parametros_flujo
 
 
-def calcular(ruta_entrada, ruta_salida, parametros=FLUJO):
+def calcular(ruta_entrada, ruta_salida, parametros):
     if parametros['aire']['velocidadMs'] <= 0:
         raise ValueError('El túnel está en reposo. Selecciona una consigna mayor que cero para calcular.')
     from flujo3d_geometria import preparar_solido
@@ -230,7 +230,7 @@ if __name__ == "__main__":
     os.environ.setdefault("OMP_NUM_THREADS", "2")
 
     try:
-        parametros = parametros_flujo(TUNEL, args.consigna)
+        parametros = parametros_flujo(args.consigna)
         if args.modelo_esperado and args.modelo_esperado != identificar_modelo(parametros):
             raise ValueError(
                 "La configuración del túnel ha cambiado. Reinicia el servidor antes de calcular."

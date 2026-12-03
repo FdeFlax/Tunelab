@@ -11,7 +11,6 @@ export function useFlujo(objeto, consigna = null) {
   const montado = useRef(false);
   const ocupado = useRef(false);
   const cancelando = useRef(false);
-  const cancelacionAutomatica = useRef(null);
   const [trabajo, setTrabajo] = useState(null);
   const [campo, setCampo] = useState(null);
   const [aviso, setAviso] = useState('');
@@ -23,17 +22,6 @@ export function useFlujo(objeto, consigna = null) {
     enabled: consignaValida,
     staleTime: Infinity, gcTime: 0, refetchOnWindowFocus: false,
   });
-  const inicio = useMutation({
-    mutationFn: datos => pedirApi(`/flujo3d/calculos?modelo=${encodeURIComponent(datos.modelo)}&consigna=${datos.parametros.consignaPct}`, {
-      method: 'POST', headers: { 'Content-Type': 'application/octet-stream' },
-      body: datos.objeto.posiciones, tiempoLimiteMs: 25000,
-    }),
-    onSuccess: (respuesta, datos) => { if (montado.current) setTrabajo({ ...datos, id: respuesta.id }); },
-    onError: error => {
-      ocupado.current = false;
-      if (montado.current) setAviso(error.detalle || 'No se pudo confirmar el inicio. Comprueba el servidor antes de volver a intentarlo.');
-    },
-  });
   const cancelacion = useMutation({
     mutationFn: id => pedirApi(`/flujo3d/calculos/${id}`, { method: 'DELETE' }),
     onError: () => {
@@ -43,6 +31,22 @@ export function useFlujo(objeto, consigna = null) {
       setAviso('No se ha podido confirmar la cancelación. Puedes volver a intentarlo.');
     },
   });
+  const inicio = useMutation({
+    mutationFn: datos => pedirApi(`/flujo3d/calculos?modelo=${encodeURIComponent(datos.modelo)}&consigna=${datos.parametros.consignaPct}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/octet-stream' },
+      body: datos.objeto.posiciones, tiempoLimiteMs: 25000,
+    }),
+    onSuccess: (respuesta, datos) => {
+      if (!montado.current) return;
+      setTrabajo({ ...datos, id: respuesta.id });
+      // Si se pulsó Cancelar durante el envío, ahora ya tenemos el identificador.
+      if (cancelando.current) cancelacion.mutate(respuesta.id);
+    },
+    onError: error => {
+      ocupado.current = false;
+      if (montado.current) setAviso(error.detalle || 'No se pudo confirmar el inicio. Comprueba el servidor antes de volver a intentarlo.');
+    },
+  });
   const consulta = useQuery({
     queryKey: ['calculo-flujo', usuario, trabajo?.id],
     queryFn: ({ signal }) => pedirApi(`/flujo3d/calculos/${trabajo.id}`, { signal }),
@@ -50,17 +54,15 @@ export function useFlujo(objeto, consigna = null) {
     refetchInterval: q => errorDefinitivo(q.state.error) || finalizado(q.state.data?.estado) ? false : q.state.error ? 2500 : 800,
     refetchIntervalInBackground: true, refetchOnWindowFocus: false,
   });
+  const activo = inicio.isPending || Boolean(trabajo);
+  const puedeCalcular = !activo
+    && consignaValida
+    && !capacidad.isFetching
+    && Boolean(capacidad.data?.configurado)
+    && capacidad.data.parametros.aire.velocidadMs > 0;
 
   useEffect(() => { montado.current = true; return () => { montado.current = false; }; }, []);
   useEffect(() => { setCampo(null); setAviso(''); }, [objeto, consigna]);
-  const cancelarTrabajo = cancelacion.mutate;
-  useEffect(() => {
-    if (!trabajo || !(cancelacionPedida || trabajo.objeto !== objeto || trabajo.consigna !== consigna) || cancelacionAutomatica.current === trabajo.id) return;
-    cancelacionAutomatica.current = trabajo.id;
-    cancelando.current = true;
-    setCancelacionPedida(true);
-    cancelarTrabajo(trabajo.id);
-  }, [trabajo, objeto, consigna, cancelacionPedida, cancelarTrabajo]);
 
   useEffect(() => {
     if (!trabajo) return;
@@ -84,23 +86,20 @@ export function useFlujo(objeto, consigna = null) {
   }, [consulta.data, consulta.error, trabajo, objeto, consigna, cancelacionPedida]);
 
   function calcular() {
-    if (!objeto || ocupado.current || inicio.isPending || trabajo || !consignaValida || capacidad.isFetching
-        || !capacidad.data?.configurado || !(capacidad.data.parametros.aire.velocidadMs > 0)) return;
+    if (!objeto || ocupado.current || !puedeCalcular) return;
     ocupado.current = true; cancelando.current = false;
     setCampo(null); setAviso(''); setCancelacionPedida(false);
-    cancelacionAutomatica.current = null;
     inicio.mutate({ objeto, consigna, modelo: capacidad.data.modelo, parametros: capacidad.data.parametros });
   }
   function cancelar() {
-    if (cancelando.current) return;
+    if (!ocupado.current || cancelando.current) return;
     cancelando.current = true;
     setCancelacionPedida(true);
     setAviso('Deteniendo el cálculo…');
     if (trabajo) {
-      cancelacionAutomatica.current = trabajo.id;
-      cancelarTrabajo(trabajo.id);
+      cancelacion.mutate(trabajo.id);
     }
   }
-  return { capacidad, campo, calcular, cancelar, consignaValida, activo: inicio.isPending || Boolean(trabajo), cancelacionPedida,
+  return { capacidad, campo, calcular, cancelar, consignaValida, activo, puedeCalcular, cancelacionPedida,
     aviso: consulta.isError && !errorDefinitivo(consulta.error) ? 'Se ha perdido la conexión. Intentando recuperar el cálculo…' : aviso };
 }

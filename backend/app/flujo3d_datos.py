@@ -6,15 +6,14 @@ import binascii
 import hashlib
 import json
 from array import array
-from app.configuracion_tunel import TUNEL, parametros_flujo
+from app.configuracion_tunel import parametros_flujo
 
-FLUJO = parametros_flujo(TUNEL)
+FLUJO = parametros_flujo()
 
-def identificar_modelo(parametros=FLUJO):
+def identificar_modelo(parametros):
     return "xlb-031-smagorinsky-v6-" + hashlib.sha256(json.dumps(parametros, sort_keys=True).encode()).hexdigest()[:16]
 
 
-MODELO = identificar_modelo()
 BYTES_TRIANGULO = 3 * 3 * 4  # Tres vértices, tres coordenadas y cuatro bytes por float32.
 MIN_TRIANGULOS = 4
 MAX_TRIANGULOS = 200_000
@@ -55,7 +54,7 @@ def validar_geometria(datos):
     return medidas
 
 
-def validar_resultado(datos, parametros=FLUJO):
+def validar_resultado(datos, parametros):
     """No publicar campos parciales, no finitos o de un contrato diferente."""
     if datos.get("modelo") != identificar_modelo(parametros) or datos.get("pasos") != parametros['pasos']:
         raise ValueError("El motor no ha devuelto un resultado completo.")

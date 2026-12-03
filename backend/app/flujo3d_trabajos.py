@@ -10,7 +10,7 @@ import threading
 from time import monotonic
 from uuid import uuid4
 
-from app.flujo3d_datos import MODELO, FLUJO, MAX_RESULTADO_BYTES, identificar_modelo, validar_resultado
+from app.flujo3d_datos import MAX_RESULTADO_BYTES, identificar_modelo, validar_resultado
 
 log = logging.getLogger(__name__)
 CADUCIDAD_RESULTADO_SEGUNDOS = 60
@@ -24,12 +24,11 @@ class FlujoOcupado(Exception):
 class Trabajo:
     id: str
     usuario: int
-    creado: float = field(default_factory=monotonic)
+    modelo: str
+    parametros: dict
     estado: str = "recibiendo"
     mensaje: str = "Recibiendo la geometría…"
     fin: float | None = None
-    modelo: str = MODELO
-    parametros: dict = field(default_factory=lambda: FLUJO)
     resultado: dict | None = None
     cancelar: threading.Event = field(default_factory=threading.Event)
     hilo: threading.Thread | None = None
@@ -61,12 +60,13 @@ class GestorFlujo3D:
             self._limpiar()
             return self.activo is not None
 
-    def reservar(self, usuario):
+    def reservar(self, usuario, parametros):
         with self.bloqueo:
             if self.cerrado or self.activo is not None:
                 raise FlujoOcupado("Hay otro cálculo en marcha. Espera a que termine antes de iniciar uno nuevo.")
             self._limpiar(usuario_que_inicia=usuario)
-            trabajo = Trabajo(uuid4().hex, usuario)
+            trabajo = Trabajo(id=uuid4().hex, usuario=usuario,
+                              modelo=identificar_modelo(parametros), parametros=parametros)
             self.trabajos[trabajo.id] = trabajo
             self.activo = trabajo.id
             return trabajo.id
@@ -84,10 +84,6 @@ class GestorFlujo3D:
             "id": trabajo.id,
             "estado": trabajo.estado,
             "mensaje": trabajo.mensaje,
-            # Se conserva el campo de la API, sin progreso intermedio.
-            "paso": trabajo.parametros['pasos'] if trabajo.estado == "completado" else 0,
-            "pasos": trabajo.parametros['pasos'],
-            "segundos": round((trabajo.fin or monotonic()) - trabajo.creado, 1),
             "resultado": trabajo.resultado,
         }
 
@@ -111,14 +107,12 @@ class GestorFlujo3D:
                 trabajo.mensaje = "Deteniendo el cálculo…"
             return self._publico(trabajo)
 
-    def enviar(self, id, datos, python, parametros=FLUJO):
+    def enviar(self, id, datos, python):
         with self.bloqueo:
             trabajo = self.trabajos[id]
             if self.cerrado:
                 self.abandonar(id)
                 raise FlujoOcupado("El servidor está cerrando. Vuelve a intentarlo cuando esté disponible.")
-            trabajo.parametros = parametros
-            trabajo.modelo = identificar_modelo(parametros)
             trabajo.estado = "calculando"
             trabajo.mensaje = "Calculando flujo…"
             trabajo.hilo = threading.Thread(target=self._ejecutar, args=(trabajo, datos, str(python)), daemon=True)

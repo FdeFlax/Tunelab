@@ -1,8 +1,8 @@
 // X: dirección del flujo; Y: altura; Z: ancho.
 export const ORIENTACIONES = Object.freeze({
-  vertical: { nombre: 'Vertical', normal: 2, u: 0, v: 1, eje: 'ancho' },
-  horizontal: { nombre: 'Horizontal', normal: 1, u: 0, v: 2, eje: 'altura' },
-  transversal: { nombre: 'Transversal', normal: 0, u: 2, v: 1, eje: 'longitud' },
+  vertical: { nombre: 'Vertical', normal: 2, u: 0, v: 1 },
+  horizontal: { nombre: 'Horizontal', normal: 1, u: 0, v: 2 },
+  transversal: { nombre: 'Transversal', normal: 0, u: 2, v: 1 },
 });
 
 export function leerCampo(volumen, configuracion) {
@@ -50,25 +50,14 @@ export function leerCampo(volumen, configuracion) {
   return { shape: malla, origin: origen, step: paso, values: velocidades, escalaMaxMs };
 }
 
-export function limitesPlano(campo, orientacion) {
+export function cortarCampo(campo, orientacion, indicePlano) {
   const ejes = ORIENTACIONES[orientacion];
   if (!ejes) throw new Error('Orientación de plano desconocida.');
-  const minimo = campo.origin[ejes.normal];
-  const maximo = minimo + (campo.shape[ejes.normal] - 1) * campo.step;
-  return { min: minimo, max: maximo, step: campo.step };
-}
-
-export function cortarCampo(campo, orientacion, posicion) {
-  const { min: minimo, max: maximo, step: paso } = limitesPlano(campo, orientacion);
-  const indiceExacto = (posicion - minimo) / paso;
-  const indicePlano = Math.round(indiceExacto);
-  const fueraDeLimites = posicion < minimo - 1e-7 || posicion > maximo + 1e-7;
-  const entrePuntos = Math.abs(indiceExacto - indicePlano) > 1e-7;
-  if (!Number.isFinite(posicion) || fueraDeLimites || entrePuntos) {
-    throw new Error('El plano debe coincidir con una posición de la malla.');
+  const numeroPlanos = campo.shape[ejes.normal];
+  if (!Number.isInteger(indicePlano) || indicePlano < 0 || indicePlano >= numeroPlanos) {
+    throw new Error('El índice del plano debe estar dentro de la malla.');
   }
 
-  const ejes = ORIENTACIONES[orientacion];
   const ancho = campo.shape[ejes.u];
   const alto = campo.shape[ejes.v];
   const puntosY = campo.shape[1];
@@ -96,10 +85,6 @@ export function cortarCampo(campo, orientacion, posicion) {
     height: alto,
     speed_ms: velocidades,
     escalaMaxMs: campo.escalaMaxMs,
-    orientation: orientacion,
-    position: posicion,
-    widthCm: (ancho - 1) * paso,
-    heightCm: (alto - 1) * paso,
   };
 }
 

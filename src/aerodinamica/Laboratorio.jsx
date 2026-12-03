@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { LIMITES_GLB, geometriaAjustada, evaluarObjeto } from '../servicios/modelos3d.js';
-import { ORIENTACIONES, cortarCampo, limitesPlano, pintarPlano, gradienteRapidez } from './mapasFlujo.js';
+import { ORIENTACIONES, cortarCampo, pintarPlano, gradienteRapidez } from './mapasFlujo.js';
 import { useFlujo } from './flujo.js';
 import VistaObjeto from './vistaObjeto.jsx';
 import './estilo.css';
@@ -12,23 +12,23 @@ const etiquetas = { vertical: 'Posición en el ancho (cm)', horizontal: 'Altura 
 
 function Plano({ campo, orientacion }) {
   const lienzo = useRef(null);
-  const [posicion, setPosicion] = useState(0);
-  const limites = limitesPlano(campo, orientacion);
-  const posicionAcotada = Math.max(limites.min, Math.min(limites.max, posicion));
-  const celda = Math.round((posicionAcotada - limites.min) / limites.step);
-  const actual = Number((limites.min + celda * limites.step).toFixed(8));
+  const eje = ORIENTACIONES[orientacion].normal;
+  const ultimoIndice = campo.shape[eje] - 1;
+  const [indice, setIndice] = useState(() => Math.round(-campo.origin[eje] / campo.step));
+  const indicePlano = Math.max(0, Math.min(ultimoIndice, indice));
+  const posicionCm = campo.origin[eje] + indicePlano * campo.step;
   useEffect(() => {
-    const frame = requestAnimationFrame(() => pintarPlano(lienzo.current, cortarCampo(campo, orientacion, actual)));
+    const frame = requestAnimationFrame(() => pintarPlano(lienzo.current, cortarCampo(campo, orientacion, indicePlano)));
     return () => cancelAnimationFrame(frame);
-  }, [campo, orientacion, actual]);
+  }, [campo, orientacion, indicePlano]);
   return <section className="plano-flujo" aria-labelledby={`titulo-${orientacion}`}>
     <h3 id={`titulo-${orientacion}`}>{ORIENTACIONES[orientacion].nombre}</h3>
-    <figure className="mapa"><div className="superficie-mapa"><canvas ref={lienzo} id={`mapa-${orientacion}`} role="img" aria-label={`Velocidad en m/s: plano ${orientacion}, ${cm(actual)}, escala de 0 a ${numero(campo.escalaMaxMs)} m/s`} /></div></figure>
+    <figure className="mapa"><div className="superficie-mapa"><canvas ref={lienzo} id={`mapa-${orientacion}`} role="img" aria-label={`Velocidad en m/s: plano ${orientacion}, ${cm(posicionCm)}, escala de 0 a ${numero(campo.escalaMaxMs)} m/s`} /></div></figure>
     <div className="control">
       <label htmlFor={`posicion-${orientacion}`}>{etiquetas[orientacion]}</label>
       <div className="rango-con-valor">
-        <input id={`posicion-${orientacion}`} type="range" {...limites} value={actual} aria-valuetext={cm(actual)} onChange={e => setPosicion(Number(e.target.value))} />
-        <output htmlFor={`posicion-${orientacion}`}>{cm(actual)}</output>
+        <input id={`posicion-${orientacion}`} type="range" min={0} max={ultimoIndice} step={1} value={indicePlano} aria-valuetext={cm(posicionCm)} onChange={e => setIndice(Number(e.target.value))} />
+        <output htmlFor={`posicion-${orientacion}`}>{cm(posicionCm)}</output>
       </div>
     </div>
   </section>;
@@ -78,6 +78,7 @@ export default function Laboratorio() {
   }, []);
 
   async function cargarArchivo(archivoGlb) {
+    if (flujo.activo) return;
     detenerImportacion();
     const version = ++importacion.current.version;
     setCargando(true);
@@ -131,13 +132,7 @@ export default function Laboratorio() {
       aviso = 'Túnel en reposo. Aumenta la consigna para calcular el flujo.';
     }
   }
-  const calculoBloqueado = !capacidad.data?.configurado
-    || capacidad.isFetching
-    || !flujo.consignaValida
-    || !(aire?.velocidadMs > 0)
-    || cargando
-    || flujo.activo
-    || Boolean(revision.motivo);
+  const calculoBloqueado = cargando || !objeto || Boolean(revision.motivo) || !flujo.puedeCalcular;
   let contenidoResultado;
   if (flujo.campo) {
     contenidoResultado = <div className="planos-flujo">
@@ -151,13 +146,13 @@ export default function Laboratorio() {
   }
   return <div className="laboratorio">
     <section className="configuracion" aria-label="Configuración del cálculo">
-      <input ref={archivo} type="file" accept=".glb,model/gltf-binary" hidden onChange={e => {
+      <input ref={archivo} type="file" accept=".glb,model/gltf-binary" hidden disabled={flujo.activo} onChange={e => {
         const seleccionado = e.target.files[0];
         if (seleccionado) cargarArchivo(seleccionado);
         e.target.value = '';
       }} />
       <div className="acciones-laboratorio" role="group" aria-label="Acciones de aerodinámica">
-        <button type="button" disabled={cargando} title={`Archivo GLB, máximo ${LIMITES_GLB.bytesEntrada / 1048576} MB`} onClick={() => archivo.current.click()}>Importar GLB</button>
+        <button type="button" disabled={cargando || flujo.activo} title={`Archivo GLB, máximo ${LIMITES_GLB.bytesEntrada / 1048576} MB`} onClick={() => archivo.current.click()}>Importar GLB</button>
         <div className="acciones-calculo">
           <button className="primario" type="button" aria-describedby="detalle-bloqueo-flujo estado-flujo" aria-busy={flujo.activo} disabled={calculoBloqueado} onClick={flujo.calcular}>
             {flujo.activo && <span className="indicador-calculo" aria-hidden="true" />}<span>{flujo.activo ? 'Calculando…' : 'Calcular flujo'}</span>

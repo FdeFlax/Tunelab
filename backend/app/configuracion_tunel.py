@@ -17,7 +17,7 @@ class MedicionAire(BaseModel):
     consignaPct: float = Field(ge=0, le=100, allow_inf_nan=False)
 
 
-def validar_configuracion(c, incluir_aerodinamica=False):
+def validar_configuracion(c):
     def valor(ruta):
         try:
             dato = c
@@ -82,8 +82,6 @@ def validar_configuracion(c, incluir_aerodinamica=False):
     numero('simulador.aumentoTemperaturaPorPct')
     for key in ('rampaPctPorSegundo', 'frecuenciaMaximaHz', 'corrienteMaximaA', 'rpmMaximas'):
         positivo(f'simulador.{key}')
-    if not incluir_aerodinamica:
-        return c
     a = valor('aerodinamica')
     if not isinstance(a, dict):
         raise ValueError('shared/tunel.json: aerodinamica debe ser un objeto.')
@@ -139,8 +137,8 @@ def interpolar_velocidad(consigna, puntos):
     return puntos[-1]['velocidadMs']
 
 
-def parametros_flujo(c, consigna=None):
-    validar_configuracion(c, incluir_aerodinamica=True)
+def preparar_configuracion_flujo(c):
+    """Prepara una vez la malla, los límites y el aire de referencia del JSON validado."""
     a, s = c['aerodinamica'], c['geometria']['seccionEnsayo']
     seccion = [round(s[key] * 100, 8) for key in ('longitudM', 'altoM', 'anchoM')]
     celdas = [n / a['pasoCm'] for n in seccion]
@@ -156,28 +154,39 @@ def parametros_flujo(c, consigna=None):
     lectura = next(m for m in a['mediciones'] if m['id'] == a['medicionActiva'])
     curva = sorted([dict(consignaPct=m['consignaPct'], velocidadMs=m['velocidadMs'])
                     for m in a['mediciones']], key=lambda m: m['consignaPct'])
+    aire = {key: lectura[key] for key in ('temperaturaC', 'presionAbsolutaPa', 'humedadRelativaPct')}
+    aire.update(propiedades_aire(lectura), referenciaAmbiental=lectura['id'])
+    return dict(seccionCm=seccion, malla=malla, origenCm=[-n / 2 for n in seccion], pasoCm=a['pasoCm'], pasos=a['pasos'],
+                velocidadRedBase=a['velocidadRedBase'], aire=aire,
+                consignaPct=lectura['consignaPct'], curvaVelocidad=curva,
+                minimoObjetoCm=minimo, maximosObjetoCm=maximos,
+                separacionParedCeldas=a['objeto']['separacionParedCeldas'], bloqueoMaximo=a['bloqueoMaximo'])
+
+
+def parametros_flujo(consigna=None):
+    """Comprueba la consigna y calcula solo los parámetros que dependen de la velocidad."""
+    curva = CONFIGURACION_FLUJO['curvaVelocidad']
     if consigna is None:
-        consigna = lectura['consignaPct']
+        consigna = CONFIGURACION_FLUJO['consignaPct']
     if (isinstance(consigna, bool) or not isinstance(consigna, (int, float)) or not math.isfinite(consigna)
             or not curva[0]['consignaPct'] <= consigna <= curva[-1]['consignaPct']):
         raise ValueError('Selecciona una consigna dentro del intervalo medido de Aerodinámica.')
     consigna = float(consigna)
     velocidad = interpolar_velocidad(consigna, curva)
     # La curva modifica la velocidad; T, p y HR siguen siendo las de la referencia ambiental.
-    aire = {key: lectura[key] for key in ('temperaturaC', 'presionAbsolutaPa', 'humedadRelativaPct')}
-    aire.update(propiedades_aire(lectura), referenciaAmbiental=lectura['id'], velocidadMs=velocidad)
+    aire = {**CONFIGURACION_FLUJO['aire'], 'velocidadMs': velocidad}
     # Ured = Ufisica·dt/dx; νred = νfisica·dt/dx².
-    paso_m = a['pasoCm'] / 100
-    segundos_por_paso = a['velocidadRedBase'] * paso_m / velocidad if velocidad > 0 else None
-    viscosidad = aire['viscosidadCinematicaM2s'] * segundos_por_paso / paso_m ** 2 if velocidad > 0 else None
+    paso_m = CONFIGURACION_FLUJO['pasoCm'] / 100
+    segundos_por_paso = None
+    viscosidad = None
+    if velocidad > 0:
+        segundos_por_paso = CONFIGURACION_FLUJO['velocidadRedBase'] * paso_m / velocidad
+        viscosidad = aire['viscosidadCinematicaM2s'] * segundos_por_paso / paso_m ** 2
     aire['segundosPorPaso'] = segundos_por_paso
     if viscosidad is not None and (not math.isfinite(viscosidad) or viscosidad <= 0):
         raise ValueError('shared/tunel.json: la viscosidad de red calculada no es válida.')
-    return dict(seccionCm=seccion, malla=malla, origenCm=[-n / 2 for n in seccion], pasoCm=a['pasoCm'], pasos=a['pasos'],
-                velocidadRedBase=a['velocidadRedBase'], viscosidadRed=viscosidad, aire=aire,
-                consignaPct=consigna, curvaVelocidad=curva,
-                minimoObjetoCm=minimo, maximosObjetoCm=maximos,
-                separacionParedCeldas=a['objeto']['separacionParedCeldas'], bloqueoMaximo=a['bloqueoMaximo'])
+    return {**CONFIGURACION_FLUJO, 'consignaPct': consigna, 'viscosidadRed': viscosidad, 'aire': aire}
 
 
 TUNEL = validar_configuracion(json.loads(RUTA_TUNEL.read_text(encoding='utf-8')))
+CONFIGURACION_FLUJO = preparar_configuracion_flujo(TUNEL)
