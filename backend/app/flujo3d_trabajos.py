@@ -40,7 +40,6 @@ class GestorFlujo3D:
         self.temporales = self.raiz / "tmp/flujo3d-web"
         self.bloqueo = threading.RLock()
         self.trabajos = {}
-        self.activo = None
         self.cerrado = False
         self.tiempo_maximo_segundos = tiempo_maximo_segundos
 
@@ -57,18 +56,19 @@ class GestorFlujo3D:
 
     def ocupado(self):
         with self.bloqueo:
-            self._limpiar()
-            return self.activo is not None
+            for trabajo in self.trabajos.values():
+                if trabajo.fin is None:
+                    return True
+            return False
 
     def reservar(self, usuario, parametros):
         with self.bloqueo:
-            if self.cerrado or self.activo is not None:
+            if self.cerrado or self.ocupado():
                 raise FlujoOcupado("Hay otro cálculo en marcha. Espera a que termine antes de iniciar uno nuevo.")
             self._limpiar(usuario_que_inicia=usuario)
             trabajo = Trabajo(id=uuid4().hex, usuario=usuario,
                               modelo=identificar_modelo(parametros), parametros=parametros)
             self.trabajos[trabajo.id] = trabajo
-            self.activo = trabajo.id
             return trabajo.id
 
     def abandonar(self, id):
@@ -76,8 +76,6 @@ class GestorFlujo3D:
             trabajo = self.trabajos.get(id)
             if trabajo and trabajo.hilo is None:
                 self.trabajos.pop(id)
-                if self.activo == id:
-                    self.activo = None
 
     def _publico(self, trabajo):
         return {
@@ -116,7 +114,13 @@ class GestorFlujo3D:
             trabajo.estado = "calculando"
             trabajo.mensaje = "Calculando flujo…"
             trabajo.hilo = threading.Thread(target=self._ejecutar, args=(trabajo, datos, str(python)), daemon=True)
-            trabajo.hilo.start()
+            try:
+                trabajo.hilo.start()
+            except Exception:
+                # El hilo no arrancó: la reserva se puede liberar sin intentar join().
+                trabajo.hilo = None
+                self.abandonar(id)
+                raise
             return self._publico(trabajo)
 
     def _ejecutar(self, trabajo, datos, python):
@@ -138,42 +142,45 @@ class GestorFlujo3D:
                 entorno = {**os.environ, "PYTHONUTF8": "1", "PYTHONUNBUFFERED": "1", "OMP_NUM_THREADS": "2", "OPENBLAS_NUM_THREADS": "2"}
                 # El proceso escribe directamente al archivo; no hay una tubería ni un hilo lector.
                 with registro.open("w+b") as archivo_registro:
-                    with subprocess.Popen(comando, cwd=self.raiz, env=entorno, stdout=archivo_registro, stderr=subprocess.STDOUT,
-                                          creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0) as proceso:
+                    proceso = subprocess.Popen(comando, cwd=self.raiz, env=entorno, stdout=archivo_registro, stderr=subprocess.STDOUT,
+                                               creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
+                    try:
                         tiempo_limite = monotonic() + self.tiempo_maximo_segundos
                         tiempo_agotado = False
+                        while proceso.poll() is None:
+                            if trabajo.cancelar.wait(0.1) or monotonic() > tiempo_limite:
+                                tiempo_agotado = not trabajo.cancelar.is_set()
+                                proceso.terminate()
+                                try:
+                                    proceso.wait(timeout=3)
+                                except subprocess.TimeoutExpired:
+                                    pass  # El finally lo termina si sigue activo.
+                                break
+                    finally:
+                        # Incluso si falla la supervisión, terminamos y recogemos el proceso.
                         try:
-                            while proceso.poll() is None:
-                                if trabajo.cancelar.wait(0.1) or monotonic() > tiempo_limite:
-                                    tiempo_agotado = not trabajo.cancelar.is_set()
-                                    proceso.terminate()
-                                    try:
-                                        proceso.wait(timeout=3)
-                                    except subprocess.TimeoutExpired:
-                                        proceso.kill()
-                                    break
-                        finally:
-                            # Incluso si falla la supervisión, no dejamos XLB ejecutándose.
                             if proceso.poll() is None:
                                 proceso.kill()
+                        finally:
                             proceso.wait()
+                    if trabajo.cancelar.is_set():
+                        return
                     # Se lee solo el final del registro para acotar el uso de memoria.
                     archivo_registro.seek(0, os.SEEK_END)
                     archivo_registro.seek(max(0, archivo_registro.tell() - 60_000))
                     salida_motor = archivo_registro.read().decode("utf-8", errors="replace")
-                    if not trabajo.cancelar.is_set():
-                        if tiempo_agotado:
-                            mensaje_final = f"El cálculo ha superado el límite de {self.tiempo_maximo_segundos:g} segundos y se ha detenido. Prueba una geometría más sencilla."
-                        elif salida.is_file() and salida.stat().st_size < MAX_RESULTADO_BYTES:
-                            respuesta = json.loads(salida.read_text(encoding="utf-8"))
-                            if proceso.returncode == 0:
-                                resultado = validar_resultado(respuesta, trabajo.parametros)
-                                estado_final = "completado"
-                                mensaje_final = "Mapas de flujo calculados."
-                            elif isinstance(respuesta, dict) and isinstance(respuesta.get("error"), str):
-                                mensaje_final = respuesta["error"][:500] or mensaje_final
-                        if estado_final == "error":
-                            log.warning("Flujo 3D %s fallido: %s", trabajo.id, salida_motor)
+                if tiempo_agotado:
+                    mensaje_final = f"El cálculo ha superado el límite de {self.tiempo_maximo_segundos:g} segundos y se ha detenido. Prueba una geometría más sencilla."
+                elif salida.is_file() and salida.stat().st_size < MAX_RESULTADO_BYTES:
+                    respuesta = json.loads(salida.read_text(encoding="utf-8"))
+                    if proceso.returncode == 0:
+                        resultado = validar_resultado(respuesta, trabajo.parametros)
+                        estado_final = "completado"
+                        mensaje_final = "Mapas de flujo calculados."
+                    elif isinstance(respuesta, dict) and isinstance(respuesta.get("error"), str):
+                        mensaje_final = respuesta["error"][:500] or mensaje_final
+                if estado_final == "error":
+                    log.warning("Flujo 3D %s fallido: %s", trabajo.id, salida_motor)
         except Exception:
             log.exception("No se pudo completar el flujo 3D %s. Salida: %s", trabajo.id, salida_motor)
         finally:
@@ -187,8 +194,6 @@ class GestorFlujo3D:
                 trabajo.mensaje = mensaje_final
                 trabajo.resultado = resultado
                 trabajo.fin = monotonic()
-                if self.activo == trabajo.id:
-                    self.activo = None
                 self._limpiar()
 
     def cerrar(self):
