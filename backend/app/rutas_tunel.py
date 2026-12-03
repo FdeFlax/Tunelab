@@ -1,11 +1,11 @@
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app.base_datos import obtener_sesion
 from app.capturas import CapturadorTunel, obtener_capturador
-from app.datos_api import CapturaIniciar, MuestraRespuesta, TunelConexionRespuesta, TunelEstadoRespuesta
+from app.datos_api import CapturaIniciar, TunelConexionRespuesta, TunelEstadoRespuesta
 from app.tablas import UsoTunel, Usuario
 from app.usuario_actual import obtener_usuario_actual, obtener_usuario_docente
 from app.websocket_tunel import gestor_websocket_tunel
@@ -74,19 +74,6 @@ router.add_api_route(
     detener_captura,
     methods=["POST"],
     response_model=TunelEstadoRespuesta,
-)
-
-
-def muestras(medicion_id: int, despues_de: int = Query(default=0, ge=0),
-             usuario: Usuario = Depends(obtener_usuario_actual), capturador: CapturadorTunel = Depends(obtener_capturador)):
-    return capturador.muestras(usuario.id, medicion_id, despues_de)
-
-
-router.add_api_route(
-    "/capturas/{medicion_id}/muestras",
-    muestras,
-    methods=["GET"],
-    response_model=list[MuestraRespuesta],
 )
 
 

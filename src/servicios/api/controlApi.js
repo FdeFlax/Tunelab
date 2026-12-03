@@ -15,10 +15,6 @@ export function apagarTunelApi() {
   return enviarPost("/tunel/apagar");
 }
 
-export function leerMuestrasCapturaApi(medicionId, despuesDe = 0, signal) {
-  return pedirApi(`/tunel/capturas/${medicionId}/muestras?despues_de=${despuesDe}`, { signal });
-}
-
 export function iniciarMedicionApi(datos) {
   return enviarPost("/tunel/capturas", datos);
 }

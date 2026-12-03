@@ -1,32 +1,16 @@
 import { crearEstadoTunelBase } from "./estadoTunel";
 import { calcularMagnitudesDerivadas } from "./fichaTunel";
-import { crearMedicionDesdeApi } from "../mediciones/adaptarRegistros";
 import { versionSesionApi } from "../api/clienteApi";
 import { borrarMedicionApi } from "../api/registroApi";
-import { apagarTunelApi, leerMuestrasCapturaApi, verEstadoTunelApi, iniciarMedicionApi, detenerMedicionApi } from "../api/controlApi";
+import { apagarTunelApi, verEstadoTunelApi, iniciarMedicionApi, detenerMedicionApi } from "../api/controlApi";
 
-export function consultaTunel(cliente, clave) {
+export function consultaTunel(clave) {
   return {
     queryKey: clave,
     networkMode: "always",
     retry: false,
     staleTime: 0,
-    queryFn: async ({ signal }) => {
-      const anterior = cliente.getQueryData(clave);
-      const datos = await verEstadoTunelApi(signal);
-      signal.throwIfAborted();
-      const captura = datos.captura;
-      let muestras = captura?.id === anterior?.captura?.id ? anterior?.muestras ?? [] : [];
-      // Recuperar todas las páginas pendientes, también al volver a abrir la web.
-      while (captura && muestras.length < datos.total_muestras) {
-        const pagina = await leerMuestrasCapturaApi(captura.id, muestras.at(-1)?.id || 0, signal);
-        signal.throwIfAborted();
-        if (!pagina.length) break;
-        muestras = [...muestras, ...pagina];
-      }
-
-      return { ...datos, muestras };
-    },
+    queryFn: ({ signal }) => verEstadoTunelApi(signal),
   };
 }
 
@@ -39,7 +23,6 @@ export function estadoDesdeConsulta(consulta) {
   };
   if (datos) {
     const magnitudes = calcularMagnitudesDerivadas({ velocidadMs: datos.velocidad_ms });
-    const medicion = crearMedicionDesdeApi(datos.captura, datos.muestras);
     const medActiva = datos.captura?.estado === "en_curso";
     Object.assign(estado, {
       marcaAct: consulta.dataUpdatedAt,
@@ -53,8 +36,7 @@ export function estadoDesdeConsulta(consulta) {
       fuente: "Simulador del servidor", flujoEstable: datos.flujo_estable,
       errorCaptura: datos.error_captura || (datos.captura?.estado === "error"
         ? "Captura interrumpida. Las muestras confirmadas se conservan en Registro." : null),
-      capturaApi: datos.captura, medActiva, medSeg: medicion?.durSeg ?? 0,
-      resumenUltMed: medActiva ? null : medicion,
+      capturaApi: datos.captura, medActiva, medSeg: datos.captura?.duracion_segundos ?? 0,
     });
   }
   if (consulta.isError) {
@@ -92,11 +74,11 @@ export async function ejecutarOrdenTunel(cliente, { accion, datos, clave, claveI
     cliente.removeQueries(detalle);
     // Un borrado confirmado no debe reaparecer aunque falle la siguiente consulta.
     cliente.setQueryData(clave, actual => actual?.captura?.id === datos
-      ? { ...actual, captura: null, muestras: [], total_muestras: 0 } : actual);
+      ? { ...actual, captura: null } : actual);
     await cliente.invalidateQueries(catalogo);
     comprobarSesion();
   }
-  const respuesta = await cliente.fetchQuery(consultaTunel(cliente, clave));
+  const respuesta = await cliente.fetchQuery(consultaTunel(clave));
   comprobarSesion();
   if (claveIntento) {
     const pendiente = JSON.parse(window.sessionStorage.getItem(claveIntento) || "null");

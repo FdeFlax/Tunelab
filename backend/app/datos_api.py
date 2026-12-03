@@ -118,7 +118,6 @@ class TunelEstadoRespuesta(BaseModel):
     flujo_estable: bool = False
     tiempo_funcionamiento_segundos: int = 0
     captura: MedicionRespuesta | None = None
-    total_muestras: int = 0
     error_captura: str | None = None
 
 

@@ -27,7 +27,7 @@ export function useEstadoTunel() {
     mutationFn: solicitud => ejecutarOrdenTunel(cliente, solicitud),
   });
   const { data, isError, dataUpdatedAt } = useQuery({
-    ...consultaTunel(cliente, clave),
+    ...consultaTunel(clave),
     enabled: Boolean(usuario) && !orden.isPending,
     refetchInterval: 1000,
     refetchIntervalInBackground: true,
@@ -53,11 +53,6 @@ export function useEstadoTunel() {
   if (!estadoTunel.medActiva && !ensayos.some(ensayo => ensayo.id === ensayoActivoId)) {
     ensayoActivoId = ensayos[0]?.id ?? null;
   }
-  const ensayoCaptura = ensayos.find(ensayo => ensayo.id === estadoTunel.capturaApi?.ensayo_id);
-  let resumenUltMed = estadoTunel.resumenUltMed;
-  if (resumenUltMed) {
-    resumenUltMed = { ...resumenUltMed, ensayoNombre: ensayoCaptura?.nombre || "" };
-  }
 
   function iniciarMedicion(datos) {
     const claveIntento = `tunelab_inicio_medicion_${usuario}_${datos.ensayo_id}`;
@@ -75,7 +70,7 @@ export function useEstadoTunel() {
   }
 
   return {
-    estadoTunel: { ...estadoTunel, ensayos, ensayoActivoId, resumenUltMed },
+    estadoTunel: { ...estadoTunel, ensayos, ensayoActivoId },
     accionesTunel: {
       iniciarMedicion, detenerMedicion,
       apagarTunel: () => orden.mutateAsync({ accion: "apagar", clave }),

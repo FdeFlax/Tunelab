@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 from app.configuracion import configuracion
 from app.control_tunel import CALIBRACION
 from app.configuracion_tunel import TUNEL
-from app.datos_api import MedicionRespuesta, MuestraRespuesta
+from app.datos_api import MedicionRespuesta
 from app.ensayos import exigir_nombre_medicion_disponible
 from app.tablas import Ensayo, EstadoMedicion, Medicion, MuestraMedicion, UsoTunel
 
@@ -139,11 +139,8 @@ class CapturadorTunel:
         medicion = sesion.scalar(consulta.order_by(Medicion.id.desc()).limit(1))
         if medicion:
             estado["captura"] = MedicionRespuesta.model_validate(medicion).model_dump()
-            estado["total_muestras"] = sesion.scalar(select(func.count(MuestraMedicion.id)).where(
-                MuestraMedicion.medicion_id == medicion.id))
         else:
             estado["captura"] = None
-            estado["total_muestras"] = 0
         estado["error_captura"] = None
         if self.error_pendiente:
             estado["error_captura"] = "No se pudo guardar; captura detenida. Recuperando el estado del registro."
@@ -254,16 +251,6 @@ class CapturadorTunel:
                 if uso:
                     uso.conectado, uso.usuario_id, uso.conectado_en = False, None, None
             return self.estado(usuario_id)
-
-    def muestras(self, usuario_id, medicion_id, despues_de):
-        with self.sesiones() as sesion:
-            medicion = sesion.scalar(select(Medicion).join(Ensayo).where(
-                Medicion.id == medicion_id, Ensayo.usuario_id == usuario_id))
-            if not medicion:
-                raise HTTPException(404, "Captura no encontrada")
-            return [MuestraRespuesta.model_validate(m).model_dump() for m in sesion.scalars(
-                select(MuestraMedicion).where(MuestraMedicion.medicion_id == medicion_id,
-                    MuestraMedicion.id > despues_de).order_by(MuestraMedicion.id).limit(1000))]
 
 
 def obtener_capturador(request: Request):

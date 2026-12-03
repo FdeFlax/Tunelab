@@ -10,7 +10,6 @@ export function crearEstadoTunelBase() {
     medActiva: false,
     medSeg: 0,
     flujoEstable: false,
-    resumenUltMed: null,
     consignaVariadorPct: 0,
     tempC: FICHA_TUNEL_ACTIVO.simulador.temperaturaInicialC,
     velMs: 0,

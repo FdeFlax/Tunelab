@@ -86,7 +86,8 @@ export function useDetalleMedicion(medicionApiSeleccionada, usaApi = true, carga
 
   function opcionesConsulta(medicion) {
     return {
-      queryKey: ['detalle-medicion', usuario, origen, medicion?.id],
+      // Un informe terminado debe volver a cargar las muestras de una captura en curso.
+      queryKey: ['detalle-medicion', usuario, origen, medicion?.id, medicion?.estado],
       queryFn: ({ signal }) => cargar(medicion, signal),
     };
   }

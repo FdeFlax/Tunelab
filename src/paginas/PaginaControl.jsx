@@ -41,8 +41,6 @@ function PaginaControl() {
   const { conexion, avisoConexion, setAvisoConexion, conectar, desconectar } = useConexionTunel();
 
   const ensayo = getEnsayoActivo(tunel);
-  const resumen = tunel.resumenUltMed;
-  const hayInformeMedicion = Boolean(resumen && Number(resumen.totalMuestras || 0) > 0);
   const fuente = "Simulador del servidor";
   const tieneConexion = Boolean(conexion?.conectado);
   const puedeOperar = tieneConexion && tunel.permiteCtrl;
@@ -60,7 +58,12 @@ function PaginaControl() {
       ? "conectado"
       : "sinconectar";
   const ensayoInforme = tunel.ensayos.find(e => e.id === tunel.capturaApi?.ensayo_id);
-  const { cargarDetalle } = useDetalleMedicion(null, false);
+  const capturaFinalizada = ["finalizada", "cancelada", "error"].includes(tunel.capturaApi?.estado)
+    ? tunel.capturaApi : null;
+  const { medicionApiDetalle, cargarDetalle, cargandoDetalle, errorDetalle, reintentarDetalle } =
+    useDetalleMedicion(capturaFinalizada);
+  const resumen = medicionApiDetalle
+    ? { ...medicionApiDetalle, ensayoNombre: ensayoInforme?.nombre || "" } : null;
   const operacionInforme = useMutation({
     mutationFn: async (operacion) => {
       const captura = tunel.capturaApi;
@@ -175,8 +178,15 @@ function PaginaControl() {
         <PanelEstadoSistemaControl datosSistema={datosSistema(tunel, fuente)} />
       </div>
 
+      {cargandoDetalle && <p role="status">Cargando informe de medición…</p>}
+      {errorDetalle && <div role="alert">
+        <p>{errorDetalle}</p>
+        <button type="button" className="cont2boton cont2botonsecundario" onClick={() => reintentarDetalle()} disabled={cargandoDetalle}>
+          Reintentar carga
+        </button>
+      </div>}
       <RecapMedicionControl
-        resumenUlt={hayInformeMedicion ? resumen : null}
+        resumenUlt={resumen}
         onDescargarMed={ensayoInforme ? descargarUlt : null}
         onBorrarMed={ensayoInforme ? borrarUlt : null}
         accionesPendientes={operacionInforme.isPending}
