@@ -1,14 +1,12 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import CONFIGURACION_TUNEL from "../../shared/tunel.json";
 import { VISUAL, VISTAS_TUNEL } from "../components/visor/ajustesTunel.js";
-import { obtenerVelocidadMaximaCalibrada, calcularRelacionContraccion } from "../servicios/tunel/fichaTunel.js";
 
 const VisorTunel = lazy(() => import("../components/visor/VisorTunel"));
 
-const { geometria: GEOMETRIA, simulador: SIMULADOR } = CONFIGURACION_TUNEL;
+const { geometria: GEOMETRIA } = CONFIGURACION_TUNEL;
 const numero = valor => valor.toLocaleString('es-ES', { maximumFractionDigits: 3 });
 const seccion = ({ anchoM, altoM }) => `${numero(anchoM)} × ${numero(altoM)} m`;
-const VELOCIDAD_MAXIMA = numero(obtenerVelocidadMaximaCalibrada());
 
 const PUNTOS_TUNEL = [
   {
@@ -17,7 +15,6 @@ const PUNTOS_TUNEL = [
     resumen: "Entrada inicial del túnel: recoge el aire y lo dirige de forma ordenada hacia la línea aerodinámica.",
     descripcion:
       "La embocadura incorpora curvas de entrada pensadas para reducir perturbaciones y turbulencias desde el inicio. Su geometría ayuda a que el flujo entre de manera uniforme antes de pasar a la cámara de estabilización.",
-    datosClave: ["Entrada de aire", "Reduce perturbaciones", "Inicio del flujo"],
     detalles: [
       {
         etiqueta: "Función",
@@ -25,11 +22,7 @@ const PUNTOS_TUNEL = [
       },
       {
         etiqueta: "Diseño",
-        texto: "El perímetro está optimizado con curvas de entrada para mejorar el rendimiento aerodinámico.",
-      },
-      {
-        etiqueta: "En inspección",
-        texto: "Conviene comprobar que no haya objetos, polvo acumulado u obstrucciones en la zona de admisión.",
+        texto: "Tiene una abertura de entrada con bordes curvos que enlazan con la cámara de estabilización. Estas curvas suavizan el paso del aire hacia el interior del túnel.",
       },
     ],
   },
@@ -41,19 +34,14 @@ const PUNTOS_TUNEL = [
       GEOMETRIA.camaraEstabilizacion.honeycomb
         ? "En esta zona se estabiliza el aire que viene de la embocadura. El panel honeycomb ayuda a reducir los movimientos transversales del flujo."
         : "En esta zona se estabiliza el aire que viene de la embocadura. La configuración actual no incluye un panel honeycomb.",
-    datosClave: [seccion(GEOMETRIA.camaraEstabilizacion), `Longitud ${numero(GEOMETRIA.camaraEstabilizacion.longitudM)} m`, GEOMETRIA.camaraEstabilizacion.honeycomb ? "Honeycomb" : "Sin honeycomb configurado"],
     detalles: [
       {
         etiqueta: "Función",
         texto: "Suaviza el flujo para que llegue a la contracción de forma más estable y repetible.",
       },
       {
-        etiqueta: "Impacto en ensayo",
-        texto: "Mejora la precisión de las mediciones al reducir irregularidades antes de la sección de ensayo.",
-      },
-      {
-        etiqueta: "En inspección",
-        texto: "Debe mantenerse limpia y sin elementos que alteren el paso del aire.",
+        etiqueta: "Diseño",
+        texto: `Tiene una sección de ${seccion(GEOMETRIA.camaraEstabilizacion)} y se sitúa entre la embocadura y la contracción. ${GEOMETRIA.camaraEstabilizacion.honeycomb ? "Incluye un panel honeycomb, formado por pequeños canales que orientan el aire en la dirección del flujo." : "La configuración actual no incluye un panel honeycomb."}`,
       },
     ],
   },
@@ -63,7 +51,6 @@ const PUNTOS_TUNEL = [
     resumen: "Reduce progresivamente la sección de paso para acelerar el aire hacia la zona de ensayo.",
     descripcion:
       "La contracción utiliza una geometría decreciente y una curva optimizada para acelerar el flujo de forma controlada. Su objetivo es conseguir una transición eficiente hacia la sección de ensayo manteniendo un flujo homogéneo.",
-    datosClave: [`Longitud ${numero(GEOMETRIA.contraccion.longitudM)} m`, `Relación de áreas ${numero(calcularRelacionContraccion())}:1`, "Transición controlada"],
     detalles: [
       {
         etiqueta: "Función",
@@ -71,11 +58,7 @@ const PUNTOS_TUNEL = [
       },
       {
         etiqueta: "Diseño",
-        texto: "La curva está pensada para evitar separaciones del flujo y mantener una aceleración uniforme.",
-      },
-      {
-        etiqueta: "En inspección",
-        texto: "Es importante que sus superficies no presenten deformaciones ni obstáculos internos.",
+        texto: `Sus paredes se estrechan de forma gradual desde ${seccion(GEOMETRIA.camaraEstabilizacion)} hasta ${seccion(GEOMETRIA.seccionEnsayo)}. Este cambio de sección se realiza a lo largo de ${numero(GEOMETRIA.contraccion.longitudM)} m mediante superficies curvas.`,
       },
     ],
   },
@@ -85,19 +68,14 @@ const PUNTOS_TUNEL = [
     resumen: "Zona principal de pruebas: aquí se colocan los modelos, sensores o equipos de medida.",
     descripcion:
       `Es el tramo donde se realizan los ensayos. La sección configurada mide ${seccion(GEOMETRIA.seccionEnsayo)} y ${numero(GEOMETRIA.seccionEnsayo.longitudM)} m de longitud. Las ventanas permiten observar el ensayo.`,
-    datosClave: [seccion(GEOMETRIA.seccionEnsayo), `Longitud ${numero(GEOMETRIA.seccionEnsayo.longitudM)} m`, `Curva hasta ${VELOCIDAD_MAXIMA} m/s`],
     detalles: [
       {
         etiqueta: "Función",
         texto: "Permite colocar el modelo de ensayo y registrar la velocidad del flujo con el sistema de medida.",
       },
       {
-        etiqueta: "Calibración",
-        texto: `Máximo de ${VELOCIDAD_MAXIMA} m/s según los puntos de calibración configurados.`,
-      },
-      {
-        etiqueta: "Seguridad",
-        texto: "Antes de medir hay que comprobar que el modelo está fijado, las puertas cerradas y el tubo de Pitot alineado.",
+        etiqueta: "Diseño",
+        texto: `Es un tramo recto de sección ${seccion(GEOMETRIA.seccionEnsayo)} y ${numero(GEOMETRIA.seccionEnsayo.longitudM)} m de longitud. Dispone de ventanas para observar el modelo y el desarrollo del ensayo.`,
       },
     ],
   },
@@ -107,19 +85,14 @@ const PUNTOS_TUNEL = [
     resumen: "Conecta la sección de ensayo con la turbomáquina.",
     descripcion:
       "El difusor actúa como transición geométrica y como difusor del flujo. Aumenta progresivamente el área de paso para reducir la velocidad, recuperar presión y minimizar pérdidas por separación del flujo.",
-    datosClave: [`Envolvente ${seccion(GEOMETRIA.difusor.envolvente)}`, `Longitud ${numero(GEOMETRIA.difusor.envolvente.longitudM)} m`, "Recupera presión"],
     detalles: [
       {
         etiqueta: "Función",
-        texto: "Conecta la sección de ensayo con la brida y la turbomáquina en un único módulo compacto.",
+        texto: "Reduce la velocidad del aire a la salida de la sección de ensayo y favorece la recuperación de presión antes de llegar a la turbomáquina.",
       },
       {
         etiqueta: "Diseño",
-        texto: GEOMETRIA.difusor.salida.forma === "desconocida" ? "La forma y las medidas interiores de salida están pendientes de confirmar." : `Forma de salida configurada: ${GEOMETRIA.difusor.salida.forma}.`,
-      },
-      {
-        etiqueta: "En inspección",
-        texto: "Debe revisarse que no haya daños, piezas sueltas o zonas que puedan alterar la transición del flujo.",
+        texto: `Es un conducto de transición entre la sección de ensayo y la brida de conexión. Su envolvente tiene ${numero(GEOMETRIA.difusor.envolvente.longitudM)} m de longitud y unas dimensiones exteriores de ${seccion(GEOMETRIA.difusor.envolvente)}.`,
       },
     ],
   },
@@ -129,19 +102,14 @@ const PUNTOS_TUNEL = [
     resumen: "Une el difusor con la turbomáquina y ayuda a mantener la integridad estructural del conjunto.",
     descripcion:
       "La brida asegura la unión entre el difusor-adaptador y la turbomáquina. También contribuye a amortiguar vibraciones generadas por la turbomáquina para que no se transmitan al resto de la instalación.",
-    datosClave: ["Unión estructural", "Alineación", "Amortigua vibraciones"],
     detalles: [
       {
         etiqueta: "Función",
         texto: "Mantiene conectados y alineados los dos módulos finales del túnel.",
       },
       {
-        etiqueta: "Estabilidad",
-        texto: "Ayuda a que el funcionamiento sea estable y continuo durante los ensayos.",
-      },
-      {
-        etiqueta: "En inspección",
-        texto: "Conviene revisar fijaciones, alineación y ausencia de vibraciones anómalas.",
+        etiqueta: "Diseño",
+        texto: "Es una pieza de unión situada entre el difusor y la turbomáquina. Rodea la abertura de paso del aire y permite fijar ambos componentes manteniendo su alineación.",
       },
     ],
   },
@@ -151,19 +119,14 @@ const PUNTOS_TUNEL = [
     resumen: "Genera el caudal de aire necesario para que el túnel funcione.",
     descripcion:
       "La turbomáquina impulsa el flujo de aire y su régimen se ajusta mediante el variador de frecuencia. Esto permite modificar la velocidad del flujo de forma precisa y adaptarla al ensayo.",
-    datosClave: ["Genera el flujo", "Control por variador", "Velocidad regulable"],
     detalles: [
       {
         etiqueta: "Función",
-        texto: "Aporta la energía necesaria para mantener el flujo dentro de los parámetros previstos.",
+        texto: "Aporta la energía necesaria para mover el aire a lo largo del túnel. Al variar su velocidad de giro, cambia el caudal y la velocidad del aire en la sección de ensayo.",
       },
       {
-        etiqueta: "Simulación",
-        texto: `El simulador usa máximos de ${numero(SIMULADOR.frecuenciaMaximaHz)} Hz, ${numero(SIMULADOR.rpmMaximas)} RPM y ${numero(SIMULADOR.corrienteMaximaA)} A. Son referencias configurables, pendientes de contrastar con el equipo.`,
-      },
-      {
-        etiqueta: "Seguridad",
-        texto: "No deben manipularse sus protecciones ni introducir objetos en su entrada o salida.",
+        etiqueta: "Diseño",
+        texto: "El conjunto tiene un elemento giratorio alojado en una carcasa y está conectado al difusor mediante la brida. Su velocidad de giro se regula con el variador de frecuencia.",
       },
     ],
   },
@@ -174,8 +137,7 @@ const PUNTO_VISTA_GENERAL = {
   etiqueta: "Vista general del túnel",
   resumen: "Selecciona una etiqueta para enfocar una zona concreta del túnel.",
   descripcion:
-    "Desde la vista general puedes explorar el modelo libremente y elegir una zona para centrar la cámara. La información inferior resume la función, el diseño y las comprobaciones más relevantes de cada componente.",
-  datosClave: [],
+    "Desde la vista general puedes explorar el modelo libremente y elegir una zona para centrar la cámara. La información inferior explica la función y el diseño de cada componente.",
   detalles: [
     {
       etiqueta: "Cómo usar esta vista",
@@ -327,14 +289,6 @@ function PaginaInspeccion() {
             <div className="inspactivocuerpo">
               <p className="inspactivoresumen">{puntoActivo.resumen}</p>
               <p className="inspactivotexto">{puntoActivo.descripcion}</p>
-
-              {puntoActivo.datosClave?.length ? (
-                <div className="inspchips" aria-label="Datos clave">
-                  {puntoActivo.datosClave.map((dato) => (
-                    <span key={dato} className="inspchip">{dato}</span>
-                  ))}
-                </div>
-              ) : null}
 
               {puntoActivo.detalles?.length ? (
                 <div className="inspdetalles">

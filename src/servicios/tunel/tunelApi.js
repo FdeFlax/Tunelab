@@ -1,4 +1,4 @@
-import { crearEstadoTunelBase } from "./estadoTunel";
+import { crearestadotunelbase } from "./estadoTunel";
 import { versionSesionApi } from "../api/clienteApi";
 import { borrarMedicionApi, retirarRegistroBorrado } from "../api/registroApi";
 import { apagarTunelApi, verEstadoTunelApi, iniciarMedicionApi, detenerMedicionApi } from "../api/controlApi";
@@ -13,35 +13,62 @@ export function consultaTunel(clave) {
   };
 }
 
-export function estadoDesdeConsulta(consulta) {
+export function estadodesdeconsulta(consulta) {
   const datos = consulta.data;
-  const estado = {
-    ...crearEstadoTunelBase(),
-    estadoTunel: "DESCONECTADO", conVariador: "Pendiente de servidor",
-    permiteCtrl: false, capturaApi: null, errorCaptura: null,
-  };
+  const estado = crearestadotunelbase();
+  estado.estadotunel = "DESCONECTADO";
+  estado.convariador = "Pendiente de servidor";
+  estado.permitectrl = false;
+  estado.capturaapi = null;
+  estado.errorcaptura = null;
+
   if (datos) {
-    const medActiva = datos.captura?.estado === "en_curso";
-    Object.assign(estado, {
-      marcaAct: consulta.dataUpdatedAt,
-      estadoTunel: datos.encendido ? "RUNNING" : "READY",
-      permiteCtrl: true, conVariador: "Servidor conectado",
-      consignaVariadorPct: datos.potencia_aplicada,
-      tiempoSeg: datos.tiempo_funcionamiento_segundos ?? 0,
-      velMs: datos.velocidad_ms, tempC: datos.temperatura_c,
-      frecHz: datos.frecuencia_hz, corrA: datos.corriente_a, rpm: datos.rpm,
-      presionPa: datos.presion_pa, caudalM3s: datos.caudal_m3s,
-      fuente: "Simulador del servidor", flujoEstable: datos.flujo_estable,
-      errorCaptura: datos.error_captura || (datos.captura?.estado === "error"
-        ? "Captura interrumpida. Las muestras confirmadas se conservan en Registro." : null),
-      capturaApi: datos.captura, medActiva, medSeg: datos.captura?.duracion_segundos ?? 0,
-    });
+    estado.marcaact = consulta.dataUpdatedAt;
+    if (datos.encendido) {
+      estado.estadotunel = "RUNNING";
+    } else {
+      estado.estadotunel = "READY";
+    }
+
+    estado.permitectrl = true;
+    estado.convariador = "Servidor conectado";
+    estado.consignavariadorpct = datos.potencia_aplicada;
+    estado.tiemposeg = 0;
+    if (datos.tiempo_funcionamiento_segundos != null) {
+      estado.tiemposeg = datos.tiempo_funcionamiento_segundos;
+    }
+
+    estado.velms = datos.velocidad_ms;
+    estado.tempc = datos.temperatura_c;
+    estado.frechz = datos.frecuencia_hz;
+    estado.corra = datos.corriente_a;
+    estado.rpm = datos.rpm;
+    estado.presionpa = datos.presion_pa;
+    estado.caudalm3s = datos.caudal_m3s;
+    estado.fuente = "Simulador del servidor";
+    estado.flujoestable = datos.flujo_estable;
+
+    const captura = datos.captura;
+    estado.capturaapi = captura;
+    if (captura) {
+      estado.medactiva = captura.estado === "en_curso";
+      if (captura.duracion_segundos != null) {
+        estado.medseg = captura.duracion_segundos;
+      }
+    }
+
+    if (datos.error_captura) {
+      estado.errorcaptura = datos.error_captura;
+    } else if (captura && captura.estado === "error") {
+      estado.errorcaptura = "Captura interrumpida. Las muestras confirmadas se conservan en Registro.";
+    }
   }
+
   if (consulta.isError) {
     // Perder la conexión no confirma que la medición se haya detenido.
-    estado.permiteCtrl = false;
-    estado.conVariador = "Sin conexión con el servidor";
-    estado.errorCaptura = "Sin enlace con el servidor. Reconectando para recuperar la captura.";
+    estado.permitectrl = false;
+    estado.convariador = "Sin conexión con el servidor";
+    estado.errorcaptura = "Sin enlace con el servidor. Reconectando para recuperar la captura.";
   }
   return estado;
 }
@@ -64,7 +91,7 @@ export async function ejecutarOrdenTunel(cliente, { accion, datos, ensayoId, cla
   comprobarSesion();
 
   if (accion === "borrar") {
-    await retirarRegistroBorrado(cliente, { ensayoId, medicionId: datos }, sesion);
+    await retirarRegistroBorrado(cliente, { ensayoid: ensayoId, medicionid: datos }, sesion);
   } else {
     cliente.setQueryData(clave, respuesta);
   }

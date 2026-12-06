@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { consultaTunel, estadoDesdeConsulta, ejecutarOrdenTunel } from "../servicios/tunel/tunelApi";
+import { consultaTunel, estadodesdeconsulta, ejecutarOrdenTunel } from "../servicios/tunel/tunelApi";
 import { conectarTunelApi, desconectarTunelApi, verConexionTunelApi } from "../servicios/api/controlApi";
 import { leerIdentidadApi, versionSesionApi } from "../servicios/api/clienteApi";
 import { actualizarConsultasEnsayo, claveListaEnsayos } from "../servicios/api/registroApi";
@@ -32,7 +32,7 @@ export function useEstadoTunel() {
     refetchInterval: 1000,
     refetchIntervalInBackground: true,
   });
-  const estadoTunel = useMemo(() => estadoDesdeConsulta({ data, isError, dataUpdatedAt }),
+  const estadotunel = useMemo(() => estadodesdeconsulta({ data, isError, dataUpdatedAt }),
     [data, isError, dataUpdatedAt]);
   const [seleccion, seleccionarEnsayo] = useBorradorSincronizado(sesion, null);
   const capturaId = data?.captura?.id;
@@ -44,14 +44,14 @@ export function useEstadoTunel() {
     }
   }, [cliente, usuario, sesion, capturaId, estadoCaptura, ensayoCapturando]);
 
-  if (estadoTunel.medActiva && seleccion !== ensayoCapturando) seleccionarEnsayo(ensayoCapturando);
+  if (estadotunel.medactiva && seleccion !== ensayoCapturando) seleccionarEnsayo(ensayoCapturando);
 
   const catalogo = useEnsayosPersistidos();
   const guardados = catalogo.data ?? [];
   const ensayos = guardados.map(crearEnsayoDesdeApi);
-  let ensayoActivoId = estadoTunel.medActiva ? ensayoCapturando : seleccion;
-  if (!estadoTunel.medActiva && !ensayos.some(ensayo => ensayo.id === ensayoActivoId)) {
-    ensayoActivoId = ensayos[0]?.id ?? null;
+  let ensayoactivoid = estadotunel.medactiva ? ensayoCapturando : seleccion;
+  if (!estadotunel.medactiva && !ensayos.some(ensayo => ensayo.id === ensayoactivoid)) {
+    ensayoactivoid = ensayos[0]?.id ?? null;
   }
 
   function iniciarMedicion(datos) {
@@ -70,14 +70,14 @@ export function useEstadoTunel() {
   }
 
   return {
-    estadoTunel: { ...estadoTunel, ensayos, ensayoActivoId },
+    estadotunel: { ...estadotunel, ensayos, ensayoactivoid },
     accionesTunel: {
       iniciarMedicion, detenerMedicion,
       apagarTunel: () => orden.mutateAsync({ accion: "apagar", clave }),
       eliminarMedicion: (id, ensayoId) => orden.mutateAsync({ accion: "borrar", datos: id, ensayoId, clave }),
       activarEnsayo(id) {
         const catalogoActual = cliente.getQueryData(claveListaEnsayos("registro")) ?? [];
-        if (!estadoTunel.medActiva && catalogoActual.some(ensayo => ensayo.id === id)) seleccionarEnsayo(id);
+        if (!estadotunel.medactiva && catalogoActual.some(ensayo => ensayo.id === id)) seleccionarEnsayo(id);
       },
     },
   };

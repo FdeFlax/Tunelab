@@ -28,16 +28,15 @@ function leerUsuarioInicial() {
 
 function App() {
   const tunel = useEstadoTunel();
-  const { estadoTunel } = tunel;
+  const { estadotunel } = tunel;
   const [paginaActual, setPaginaActual] = useState("dashboard");
   const [aerodinamicaVisitada, setAerodinamicaVisitada] = useState(false);
   const [usuarioActual, setUsuarioActual] = useState(leerUsuarioInicial);
   const [barraAbierta, setBarraAbierta] = useState(true);
   const [avisoGlobal, setAvisoGlobal] = useState("");
   const temporizadorAviso = useRef(null);
-  const tunelEncendido = estadoTunel.estadoTunel === "RUNNING";
+  const tunelEncendido = estadotunel.estadotunel === "RUNNING";
   const esDocente = ["profesor", "tecnico", "admin"].includes(usuarioActual?.rol);
-
   const usuarioId = usuarioActual?.usuario || usuarioActual?.id;
   const rolUsuario = usuarioActual?.rol;
   useEffect(() => {

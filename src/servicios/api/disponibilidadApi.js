@@ -7,60 +7,59 @@ export const COMPROBANDO_SERVIDOR = {
 export function interpretarDisponibilidad(datos, httpOk) {
   if (datos?.base_datos?.estado !== "ok") {
     return {
-      estado: "base_datos",
-      titulo: "La base de datos no está disponible",
-      detalle: datos?.base_datos?.detalle || arrancar
+      estado:"base_datos",
+      titulo:"La base de datos no está disponible",
+      detalle:datos?.base_datos?.detalle||arrancar
     };
   }
   if (datos.base_datos.esquema !== "actualizado") {
     return {
-      estado: "esquema",
-      titulo: "Hay una actualización pendiente",
-      detalle: "Termina los ensayos, cierra el servidor y abre iniciar-tunelab.cmd para actualizar la base de datos."
+      estado:"esquema",
+      titulo:"Hay una actualización pendiente",
+      detalle:"Termina los ensayos, cierra el servidor y abre iniciar-tunelab.cmd para actualizar la base de datos."
     };
   }
   if (datos.acceso_local !== true || datos.origen_local !== true) {
     return {
-      estado: "acceso",
-      titulo: "El acceso de pruebas no está habilitado",
-      detalle: "Revisa la configuración local del servidor. Esta pantalla requiere el modo de desarrollo con perfiles de prueba."
+      estado:"acceso",
+      titulo:"El acceso de pruebas no está habilitado",
+      detalle:"Revisa la configuración local del servidor. Esta pantalla requiere el modo de desarrollo con perfiles de prueba."
     };
   }
   if (!httpOk || datos.estado !== "listo") {
     return {
       estado: "preparando",
-      titulo: "El servidor todavía no está listo",
+      titulo:"El servidor todavía no está listo",
       detalle: "Esperando al controlador. Si el aviso persiste, ejecuta npm run diagnostico desde la carpeta del proyecto y revisa el registro del servidor."
     };
   }
   return {
-    estado: "listo",
+    estado:"listo",
     titulo: "Servidor listo",
     detalle: "Puedes elegir tu perfil."
   };
 }
 export async function consultarDisponibilidadApi(url, signal) {
-  const limite = new AbortController();
-  const cancelar = () => limite.abort();
+  const limite= new AbortController();
+  const cancelar= () => limite.abort();
   if (signal?.aborted) cancelar();
-  signal?.addEventListener("abort", cancelar, {
+  signal?.addEventListener("abort",cancelar, {
     once: true
   });
-  const temporizador = setTimeout(cancelar, 5000);
+  const temporizador=setTimeout(cancelar, 5000);
   try {
-    const respuesta = await fetch(`${url}/listo`, {
-      signal: limite.signal,
+    const respuesta= await fetch(`${url}/listo`, {signal: limite.signal,
       cache: "no-store"
     });
-    const datos = await respuesta.json();
+    const datos =await respuesta.json();
     return interpretarDisponibilidad(datos, respuesta.ok);
-  } catch {
+  }catch {
     return {
-      estado: "desconectado",
-      titulo: "El servidor no está disponible",
+      estado:"desconectado",
+      titulo:"El servidor no está disponible",
       detalle: arrancar
     };
-  } finally {
+  }finally {
     clearTimeout(temporizador);
     signal?.removeEventListener("abort", cancelar);
   }

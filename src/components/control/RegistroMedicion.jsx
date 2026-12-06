@@ -6,7 +6,7 @@ import { formatearTiempoFuncionamiento as fmtTiempo, motivoBloqueoMedicion, vali
 const MEDICION_INICIAL = { nombre: "", consigna: 25, duracion_segundos: 20 };
 
 export function BotonMedicion({ tunel, puedeOperar, ocupado = "", bloqueado = true, onIniciar, onDetener, motivo }) {
-  const midiendo = Boolean(tunel.medActiva);
+  const midiendo = Boolean(tunel.medactiva);
   const texto = ocupado === "deteniendo" ? "Deteniendo…" : ocupado === "iniciando" ? "Iniciando…"
     : midiendo ? "Detener medición" : "Iniciar medición";
   return <button type="button"
@@ -19,7 +19,7 @@ export function BotonMedicion({ tunel, puedeOperar, ocupado = "", bloqueado = tr
 
 function SelectorEnsayo({ ensayo, tunel, acciones, bloqueado = false, motivo }) {
   const ensayos = tunel.ensayos || [];
-  const deshabilitado = bloqueado || Boolean(tunel.medActiva) || !ensayos.length;
+  const deshabilitado = bloqueado || Boolean(tunel.medactiva) || !ensayos.length;
   return <label className="cont2campo">
     <span>Ensayo asociado</span>
     <select value={ensayo?.id ?? ""} disabled={deshabilitado} title={motivo || undefined}
@@ -49,8 +49,8 @@ function FormularioMedicion({ ensayo, tunel, acciones, puedeOperar, onSolicitarI
   const [formulario, setFormulario] = useState(MEDICION_INICIAL);
   const [ocupado, setOcupado] = useState("");
   const [error, setError] = useState("");
-  const activo = Boolean(tunel.medActiva);
-  const captura = tunel.capturaApi;
+  const activo = Boolean(tunel.medactiva);
+  const captura = tunel.capturaapi;
   const bloqueado = activo || Boolean(ocupado) || comprobacionPendiente || !ensayo;
   const datos = activo && captura ? {
     nombre: captura.nombre, consigna: captura.potencia_objetivo,
@@ -109,8 +109,8 @@ function FormularioMedicion({ ensayo, tunel, acciones, puedeOperar, onSolicitarI
         </label>
       </div>
       {activo && <div className="cont2registroprogreso" role="status">
-        <progress max={datos.duracion_segundos || 1} value={Math.min(tunel.medSeg || 0, datos.duracion_segundos || 1)} aria-label="Progreso de la medición" />
-        <span>{fmtTiempo(tunel.medSeg || 0)} / {fmtTiempo(datos.duracion_segundos || 0)}</span>
+        <progress max={datos.duracion_segundos || 1} value={Math.min(tunel.medseg || 0, datos.duracion_segundos || 1)} aria-label="Progreso de la medición" />
+        <span>{fmtTiempo(tunel.medseg || 0)} / {fmtTiempo(datos.duracion_segundos || 0)}</span>
       </div>}
       {error && <p role="alert">{error}</p>}
       {consultaMediciones.isError && <div role="alert">

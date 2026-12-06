@@ -96,10 +96,10 @@ function FormularioCrearEnsayo({ formulario, onChange, onSubmit, guardando, bloq
 }
 
 function PaginaEnsayos({ onAbrirControl, onCrearEnsayo }) {
-  const { estadoTunel, accionesTunel } = useTunel();
-  const ensayoActivo = obtenerEnsayoActivo(estadoTunel);
-  const ensayos = estadoTunel.ensayos || [];
-  const edicionBloqueada = Boolean(estadoTunel.medActiva);
+  const { estadotunel, accionesTunel } = useTunel();
+  const ensayoActivo = obtenerEnsayoActivo(estadotunel);
+  const ensayos = estadotunel.ensayos || [];
+  const edicionBloqueada = Boolean(estadotunel.medactiva);
 
   const [formCrear, setFormCrear] = useState({ ...FORMULARIO_VACIO });
   const [formEditar, setFormEditar] = useBorradorSincronizado(

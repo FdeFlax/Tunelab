@@ -4,7 +4,7 @@ import { AccionesRegistro, BusquedaRegistro, EstadoVacioRegistro2 } from "../com
 import useRegistro from "../logicaPantallas/useRegistro.js";
 import { numeroInforme } from "../servicios/mediciones/analisisMedicion.js";
 import { formatearTiempoFuncionamiento } from "../servicios/tunel/estadoTunel";
-import { formatearFecha, formatearHora } from "../servicios/formato";
+import { formatearfecha, formatearhora } from "../servicios/formato";
 
 function PaginaRegistro() {
   const inputArchivoRef = useRef(null);
@@ -103,7 +103,7 @@ function PaginaRegistro() {
                       >
                         <strong>{ensayo.nombre}</strong>
                         <span className="reg2itemfecha">
-                          {formatearFecha(ensayo.creado_en)} · {formatearHora(ensayo.creado_en)}
+                          {formatearfecha(ensayo.creado_en)} · {formatearhora(ensayo.creado_en)}
                         </span>
                         <span className="reg2itemcodigo">
                           {totalMediciones} {totalMediciones === 1 ? "medición" : "mediciones"}
@@ -169,7 +169,7 @@ function PaginaRegistro() {
                           }}
                         >
                           <strong>{medicion.nombre}</strong>
-                          <span>{formatearFecha(medicion.creado_en)} - {formatearHora(medicion.creado_en)}</span>
+                          <span>{formatearfecha(medicion.creado_en)} - {formatearhora(medicion.creado_en)}</span>
                           <span>Duracion {formatearTiempoFuncionamiento(medicion.duracion_segundos || 0)}</span>
                           <span>Velocidad media {numeroInforme(medicion.velocidad_media)} m/s</span>
                           <AccionesRegistro

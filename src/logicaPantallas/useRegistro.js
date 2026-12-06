@@ -9,7 +9,7 @@ import {
   retirarRegistroBorrado,
 } from "../servicios/api/registroApi";
 import { descargarArchivoMed, descargarZipEnsayo, leerArchivoMedicionTunelab } from '../servicios/archivos/medicionArchivo';
-import { formatearFecha, formatearHora } from '../servicios/formato';
+import { formatearfecha, formatearhora } from '../servicios/formato';
 import { useCatalogoEnsayos, useDetalleMedicion } from './useEnsayos';
 
 function coincideBusquedaEnsayo(ensayo, texto) {
@@ -26,7 +26,7 @@ function coincideBusquedaEnsayo(ensayo, texto) {
 function coincideBusquedaMedicion(medicion, texto) {
   if (!texto) return true;
 
-  const fecha = `${formatearFecha(medicion.creado_en)} ${formatearHora(medicion.creado_en)}`;
+  const fecha = `${formatearfecha(medicion.creado_en)} ${formatearhora(medicion.creado_en)}`;
 
   return [
     medicion.id,
@@ -133,7 +133,7 @@ export default function useRegistro() {
     try {
       await borrarMedicionApi(medicion.id);
       if (sesion !== versionSesionApi) return;
-      await retirarRegistroBorrado(cliente, { ensayoId: ensayoApiSeleccionado.id, medicionId: medicion.id }, sesion);
+      await retirarRegistroBorrado(cliente, { ensayoid: ensayoApiSeleccionado.id, medicionid: medicion.id }, sesion);
       if (sesion !== versionSesionApi) return;
       const restantes = medicionesApi.filter((item) => item.id !== medicion.id);
       setMedicionApiSeleccionadaId((actual) => (actual === medicion.id ? restantes[0]?.id || null : actual));
@@ -179,7 +179,7 @@ export default function useRegistro() {
     try {
       await borrarEnsayoApi(ensayo.id);
       if (sesion !== versionSesionApi) return;
-      await retirarRegistroBorrado(cliente, { ensayoId: ensayo.id }, sesion);
+      await retirarRegistroBorrado(cliente, { ensayoid: ensayo.id }, sesion);
     } catch {
       if (sesion === versionSesionApi) setErrorOperacion("No se ha podido borrar el ensayo.");
     }

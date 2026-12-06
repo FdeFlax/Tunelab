@@ -46,7 +46,7 @@ export default function VistaObjeto({ geometria }) {
       controlesRef={controlesRef}
       controles={{ enableDamping: false, enableRotate: false }}
       gl={{ toneMapping: NoToneMapping, toneMappingExposure: 1 }}
-      descripcion="Vista frontal del plano X–Y con una ligera perspectiva. Viento de izquierda a derecha. Rueda para acercar."
+      descripcion="Vista frontal del plano X–Y con una ligera perspectiva. Viento de derecha a izquierda. Rueda para acercar."
     >
       <hemisphereLight args={['#ffffff', '#75808a', 2]} />
       <directionalLight position={[2, 3, 4]} intensity={2.8} />

@@ -121,7 +121,8 @@
 }
 
 .aerodinamica-lab .archivo-info {
-  margin: 12px 0 0;
+  margin: 0;
+  flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
   color: var(--text-soft);
@@ -151,11 +152,6 @@
 }
 
 .aerodinamica-lab .entrada-flujo span {
-  font-variant-numeric: tabular-nums;
-}
-
-.aerodinamica-lab .medidas-objeto {
-  flex-basis: 100%;
   font-variant-numeric: tabular-nums;
 }
 

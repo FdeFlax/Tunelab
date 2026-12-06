@@ -57,11 +57,13 @@ function GraficaMedicion({ titulo, unidad = "", datos = VACIO,
           x: {
             type: 'linear',
             min: 0,
+            border: { color: '#8799aa', width: 1, dash: [] },
             grid: { display: false },
             ticks: { maxTicksLimit: 6, callback: v => `${numeroInforme(v)} s` },
           },
           y: {
             beginAtZero: yDesdeCero,
+            border: { color: '#8799aa', width: 1, dash: [] },
             grid: { display: false },
             ticks: { maxTicksLimit: 5, callback: v => numeroInforme(v) },
           },
@@ -85,13 +87,13 @@ function GraficaMedicion({ titulo, unidad = "", datos = VACIO,
                 drawTime: 'beforeDatasetsDraw',
                 adjustScaleRange: false,
               })),
-              ...marcas.map(marca => ({
+              ...marcas.map((marca, indice) => ({
                 type: 'line',
                 xMin: marca.segundo,
                 xMax: marca.segundo,
                 borderColor: '#8799aa',
                 borderWidth: 1,
-                borderDash: [4, 4],
+                borderDash: indice === 0 ? [] : [4, 4],
                 adjustScaleRange: false,
               })),
             ],
@@ -189,14 +191,14 @@ function TablaMuestrasComun({ muestras }) {
           {muestrasPagina.map((muestra, indice) => (
             <tr key={muestra.id || indice}>
               <td>{numeroInforme(muestra.segundo)}</td>
-              <td>{numeroInforme(muestra.velMs)}</td>
-              <td>{numeroInforme(muestra.caudalM3s)}</td>
-              <td>{numeroInforme(muestra.potPct)}</td>
-              <td>{numeroInforme(muestra.consignaObjetivoPct)}</td>
-              <td>{muestra.flujoEstable === true ? "Estable" : muestra.flujoEstable === false ? "Transición" : "—"}</td>
-              <td>{numeroInforme(muestra.presionPa)}</td>
-              <td>{numeroInforme(muestra.frecHz)}</td>
-              <td>{numeroInforme(muestra.corrA)}</td>
+              <td>{numeroInforme(muestra.velms)}</td>
+              <td>{numeroInforme(muestra.caudalm3s)}</td>
+              <td>{numeroInforme(muestra.potpct)}</td>
+              <td>{numeroInforme(muestra.consignaobjetivopct)}</td>
+              <td>{muestra.flujoestable === true ? "Estable" : muestra.flujoestable === false ? "Transición" : "—"}</td>
+              <td>{numeroInforme(muestra.presionpa)}</td>
+              <td>{numeroInforme(muestra.frechz)}</td>
+              <td>{numeroInforme(muestra.corra)}</td>
               <td>{numeroInforme(muestra.rpm)}</td>
             </tr>
           ))}

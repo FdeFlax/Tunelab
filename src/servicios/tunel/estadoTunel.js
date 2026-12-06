@@ -1,29 +1,29 @@
 import { FICHA_TUNEL_ACTIVO } from "./fichaTunel.js";
 
-export function crearEstadoTunelBase() {
+export function crearestadotunelbase() {
   return {
-    ensayoActivoId: null,
-    marcaAct: Date.now(),
-    estadoTunel: "READY",
-    conVariador: "Variador online",
-    permiteCtrl: true,
-    medActiva: false,
-    medSeg: 0,
-    flujoEstable: false,
-    consignaVariadorPct: 0,
-    tempC: FICHA_TUNEL_ACTIVO.simulador.temperaturaInicialC,
-    velMs: 0,
-    presionPa: 0,
-    caudalM3s: 0,
-    frecHz: 0,
-    corrA: 0,
+    ensayoactivoid: null,
+    marcaact: Date.now(),
+    estadotunel: "READY",
+    convariador: "Variador online",
+    permitectrl: true,
+    medactiva: false,
+    medseg: 0,
+    flujoestable: false,
+    consignavariadorpct: 0,
+    tempc: FICHA_TUNEL_ACTIVO.simulador.temperaturaInicialC,
+    velms: 0,
+    presionpa: 0,
+    caudalm3s: 0,
+    frechz: 0,
+    corra: 0,
     rpm: 0,
-    tiempoSeg: 0,
+    tiemposeg: 0,
   };
 }
 
-export function obtenerEnsayoActivo(estadoTunel) {
-  return estadoTunel.ensayos.find((ensayo) => ensayo.id === estadoTunel.ensayoActivoId) || null;
+export function obtenerEnsayoActivo(estadotunel) {
+  return estadotunel.ensayos.find((ensayo) => ensayo.id === estadotunel.ensayoactivoid) || null;
 }
 
 export function validarMedicion(datos) {
@@ -41,10 +41,10 @@ export function validarMedicion(datos) {
 
 export function motivoBloqueoMedicion(tunel, ensayo, puedeOperar, totalMediciones) {
   if (!ensayo) return "Selecciona un ensayo antes de medir.";
-  if (!tunel.permiteCtrl) return "Espera a recuperar la conexión con el servidor.";
+  if (!tunel.permitectrl) return "Espera a recuperar la conexión con el servidor.";
   if (!puedeOperar) return "Conecta el túnel para iniciar la medición.";
-  if (tunel.medActiva) return "Ya hay una medición en curso.";
-  if (!["READY", "RUNNING"].includes(tunel.estadoTunel)) return "El túnel no está disponible para iniciar la medición.";
+  if (tunel.medactiva) return "Ya hay una medición en curso.";
+  if (!["READY", "RUNNING"].includes(tunel.estadotunel)) return "El túnel no está disponible para iniciar la medición.";
   const limite = Number(tunel.limitesUso?.medicionesPorEnsayo || 15);
   if (totalMediciones >= limite) return "Este ensayo ha alcanzado el límite de mediciones.";
   return "";
@@ -64,37 +64,37 @@ export function formatearTiempoFuncionamiento(segundosTotales) {
   return `${horas}:${minutos}:${segundos}`;
 }
 
-export function formatearSegundosDesdeActualizacion(marcaAct) {
-  const segundos = Math.max(0.1, (Date.now() - marcaAct) / 1000);
+export function formatearSegundosDesdeActualizacion(marcaact) {
+  const segundos = Math.max(0.1, (Date.now() - marcaact) / 1000);
   return `${segundos.toFixed(1)} s`;
 }
 
 export function obtenerEstadoOperativoTunel(
-  estadoTunel,
+  estadotunel,
   {
     conectado = true,
     comprobacionPendiente = false,
   } = {}
 ) {
-  if (!estadoTunel?.permiteCtrl) {
+  if (!estadotunel?.permitectrl) {
     return {
       codigo: "SIN_SERVIDOR",
       etiqueta: "Sin comunicación",
-      detalle: estadoTunel?.errorCaptura || "Esperando conexión con el servidor",
+      detalle: estadotunel?.errorcaptura || "Esperando conexión con el servidor",
       tono: "gris",
     };
   }
 
-  if (estadoTunel.errorCaptura) {
+  if (estadotunel.errorcaptura) {
     return {
       codigo: "ERROR_CAPTURA",
       etiqueta: "Error de captura",
-      detalle: estadoTunel.errorCaptura,
+      detalle: estadotunel.errorcaptura,
       tono: "ambar",
     };
   }
 
-  if (!conectado || estadoTunel.estadoTunel === "DESCONECTADO") {
+  if (!conectado || estadotunel.estadotunel === "DESCONECTADO") {
     return {
       codigo: "SIN_CONEXION",
       etiqueta: "Sin conectar",
@@ -112,7 +112,7 @@ export function obtenerEstadoOperativoTunel(
     };
   }
 
-  if (estadoTunel?.medActiva) {
+  if (estadotunel?.medactiva) {
     return {
       codigo: "MIDIENDO",
       etiqueta: "Midiendo",
@@ -121,7 +121,7 @@ export function obtenerEstadoOperativoTunel(
     };
   }
 
-  if (estadoTunel?.estadoTunel === "RUNNING") {
+  if (estadotunel?.estadotunel === "RUNNING") {
     return {
       codigo: "EN_MARCHA",
       etiqueta: "En marcha",
@@ -130,7 +130,7 @@ export function obtenerEstadoOperativoTunel(
     };
   }
 
-  if (estadoTunel?.estadoTunel === "READY") {
+  if (estadotunel?.estadotunel === "READY") {
     return {
       codigo: "PREPARADO",
       etiqueta: "Preparado / Ready",

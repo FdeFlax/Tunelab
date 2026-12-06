@@ -66,11 +66,12 @@ def crear_contorno(malla, puntos_solidos, velocidad_entrada):
     objeto = HalfwayBounceBackBC(indices=puntos_solidos.T.tolist())
     condiciones = [
         FullwayBounceBackBC(indices=indices_paredes),
+        # Warp orienta esta rapidez positiva hacia dentro de la cara derecha (−X).
         RegularizedBC(
             "velocity", prescribed_value=(velocidad_entrada, 0.0, 0.0),
-            indices=caras["left"],
+            indices=caras["right"],
         ),
-        ExtrapolationOutflowBC(indices=caras["right"]),
+        ExtrapolationOutflowBC(indices=caras["left"]),
         objeto,
     ]
     return condiciones, objeto.id

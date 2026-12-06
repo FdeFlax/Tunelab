@@ -28,22 +28,22 @@ function construirMensajeTunelOcupado(conexion) {
 function datosSistema(tunel, fuente) {
   return [
     { etiqueta: "Estado operativo", valor: obtenerEstadoOperativoTunel(tunel).etiqueta },
-    { etiqueta: "Estado técnico", valor: tunel.estadoTunel },
-    { etiqueta: "Conexión variador", valor: tunel.conVariador },
+    { etiqueta: "Estado técnico", valor: tunel.estadotunel },
+    { etiqueta: "Conexión variador", valor: tunel.convariador },
     { etiqueta: "Fuente activa", valor: fuente },
-    { etiqueta: "Última actualización", valor: fmtAct(tunel.marcaAct) },
-    { etiqueta: "Tiempo de funcionamiento", valor: fmtTiempo(tunel.tiempoSeg) },
+    { etiqueta: "Última actualización", valor: fmtAct(tunel.marcaact) },
+    { etiqueta: "Tiempo de funcionamiento", valor: fmtTiempo(tunel.tiemposeg) },
   ];
 }
 
 function PaginaControl() {
-  const { estadoTunel: tunel, accionesTunel: acciones } = useTunel();
+  const { estadotunel: tunel, accionesTunel: acciones } = useTunel();
   const { conexion, avisoConexion, setAvisoConexion, conectar, desconectar } = useConexionTunel();
 
   const ensayo = getEnsayoActivo(tunel);
   const fuente = "Simulador del servidor";
   const tieneConexion = Boolean(conexion?.conectado);
-  const puedeOperar = tieneConexion && tunel.permiteCtrl;
+  const puedeOperar = tieneConexion && tunel.permitectrl;
   const [confirmacionEncendido, setConfirmacionEncendido] = useBorradorSincronizado(`${puedeOperar}-${ensayo?.id}`, null);
   const comprobacionPendiente = Boolean(confirmacionEncendido);
   const estadoOperativo = obtenerEstadoOperativoTunel(tunel, {
@@ -57,16 +57,16 @@ function PaginaControl() {
     : tieneConexion
       ? "conectado"
       : "sinconectar";
-  const ensayoInforme = tunel.ensayos.find(e => e.id === tunel.capturaApi?.ensayo_id);
-  const capturaFinalizada = ["finalizada", "cancelada", "error"].includes(tunel.capturaApi?.estado)
-    ? tunel.capturaApi : null;
+  const ensayoInforme = tunel.ensayos.find(e => e.id === tunel.capturaapi?.ensayo_id);
+  const capturaFinalizada = ["finalizada", "cancelada", "error"].includes(tunel.capturaapi?.estado)
+    ? tunel.capturaapi : null;
   const { medicionApiDetalle, cargarDetalle, cargandoDetalle, errorDetalle, reintentarDetalle } =
     useDetalleMedicion(capturaFinalizada);
   const resumen = medicionApiDetalle
     ? { ...medicionApiDetalle, ensayoNombre: ensayoInforme?.nombre || "" } : null;
   const operacionInforme = useMutation({
     mutationFn: async (operacion) => {
-      const captura = tunel.capturaApi;
+      const captura = tunel.capturaapi;
       if (!captura || !ensayoInforme) return;
       if (operacion === "borrar") {
         await acciones.eliminarMedicion(captura.id, captura.ensayo_id);
@@ -87,7 +87,7 @@ function PaginaControl() {
   }
 
   async function desconectarTunel() {
-    if (tunel.estadoTunel === "RUNNING" || tunel.medActiva) {
+    if (tunel.estadotunel === "RUNNING" || tunel.medactiva) {
       setAvisoConexion("Apaga el túnel antes de desconectar");
       return;
     }
@@ -119,7 +119,7 @@ function PaginaControl() {
 
   return (
     <div className="page page--control2">
-      {tunel.errorCaptura && <p role="alert">{tunel.errorCaptura}</p>}
+      {tunel.errorcaptura && <p role="alert">{tunel.errorcaptura}</p>}
       <section className={`cont2conexion ${estadoConexionBarra === "ocupado" ? "cont2conexionocupada" : ""}`}>
         <div className="cont2conexionestado">
           <div className="cont2conexionestadofila">
@@ -151,7 +151,7 @@ function PaginaControl() {
             type="button"
             className="cont2boton cont2botonsecundario"
             onClick={desconectarTunel}
-            disabled={!tieneConexion || tunel.estadoTunel === "RUNNING" || tunel.medActiva}
+            disabled={!tieneConexion || tunel.estadotunel === "RUNNING" || tunel.medactiva}
           >
             <Power size={18} strokeWidth={2.4} aria-hidden="true" />
             Desconectar
@@ -165,8 +165,8 @@ function PaginaControl() {
         </thead>
         <tbody>
           <tr>
-            <td>{formatearNumero(tunel.permiteCtrl ? tunel.consignaVariadorPct : null, 2)} %</td>
-            <td>{formatearNumero(tunel.permiteCtrl ? tunel.velMs : null, 2)} m/s</td>
+            <td>{formatearNumero(tunel.permitectrl ? tunel.consignavariadorpct : null, 2)} %</td>
+            <td>{formatearNumero(tunel.permitectrl ? tunel.velms : null, 2)} m/s</td>
           </tr>
         </tbody>
       </table>
@@ -174,7 +174,7 @@ function PaginaControl() {
       <div className="cont2grid">
         <RegistroMedicion {...{ ensayo, tunel, acciones, puedeOperar, comprobacionPendiente }}
           onSolicitarInicio={solicitarInicioMedicion} />
-        <PanelComunicacionControl estadoTunel={tunel} />
+        <PanelComunicacionControl estadotunel={tunel} />
         <PanelEstadoSistemaControl datosSistema={datosSistema(tunel, fuente)} />
       </div>
 

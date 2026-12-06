@@ -22,13 +22,13 @@ function CabeceraPanel({ titulo }) {
   );
 }
 
-export function PanelComunicacionControl({ estadoTunel: tunel }) {
+export function PanelComunicacionControl({ estadotunel: tunel }) {
   let captura = "Sin captura activa";
-  if (!tunel.permiteCtrl) {
+  if (!tunel.permitectrl) {
     captura = "Sin información actualizada";
-  } else if (tunel.errorCaptura) {
+  } else if (tunel.errorcaptura) {
     captura = "Error de captura";
-  } else if (tunel.medActiva) {
+  } else if (tunel.medactiva) {
     captura = "En curso";
   }
 
@@ -39,7 +39,7 @@ export function PanelComunicacionControl({ estadoTunel: tunel }) {
       />
 
       <div className="cont2comunicacionresumen">
-        <Dato etiqueta="Servidor" valor={tunel.permiteCtrl ? "Conectado" : "Sin comunicación"} />
+        <Dato etiqueta="Servidor" valor={tunel.permitectrl ? "Conectado" : "Sin comunicación"} />
         <Dato etiqueta="Captura" valor={captura} />
       </div>
     </section>

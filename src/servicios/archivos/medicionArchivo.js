@@ -1,14 +1,11 @@
 import { z } from 'zod';
 import { strToU8, zipSync } from 'fflate';
-import { formatearFecha, formatearHora, redondear } from "../formato.js";
+import { formatearfecha, formatearhora, redondear } from "../formato.js";
 import { analizarMuestras } from "../mediciones/analisisMedicion.js";
-
 const FORMATO_MEDICION_TUNELAB = "tunelab.medicion";
 export const VERSION_FORMATO_MEDICION = "1.3";
-
 export const LIMITE_TAMANO_ARCHIVO_MEDICION_BYTES = 32 * 1024 * 1024;
 export const LIMITE_MUESTRAS_MEDICION = 100000;
-
 const FUENTES_TUNEL_VALIDAS = new Set(["simulado", "real", "desconocida"]);
 const LIMITES_TEXTO = {
   nombreEnsayo: 80,
@@ -21,21 +18,21 @@ const LIMITES_TEXTO = {
   nombreArchivo: 180,
 };
 const RANGOS_NUMERICOS = {
-  segundo: { min: 0, max: 24 * 60 * 60 },
-  velMs: { min: 0, max: 60 },
-  tempC: { min: -20, max: 80 },
-  potPct: { min: 0, max: 100 },
-  frecHz: { min: 0, max: 500 },
+  segundo: { min: 0, max: 24*60*60 },
+  velMs: {min: 0, max:60},
+  tempC: {min: -20, max:80},
+  potPct: {min: 0, max:100},
+  frecHz: { min: 0, max:500 },
   corrA: { min: 0, max: 500 },
   rpm: { min: 0, max: 20000 },
-  presionPa: { min: 0, max: 5000 },
-  caudalM3s: { min: 0, max: 100 },
-  durSeg: { min: 0, max: 24 * 60 * 60 },
+  presionPa: { min: 0,max: 5000 },
+  caudalM3s: { min: 0,max: 100 },
+  durSeg: { min:0, max: 24 * 60 * 60 },
   objVelMs: { min: 0, max: 60 },
   objPotPct: { min: 0, max: 100 },
 };
 
-function normalizarNombreArchivo(texto) {
+function normalizarNombreArchivo(texto){
   return String(texto || "medicion")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
@@ -53,7 +50,7 @@ function limitarTexto(texto, maximo) {
   return String(texto || "").trim().slice(0, maximo);
 }
 
-const numeroEnRango = ({ min, max }) => z.number({ error: 'debe ser un número válido' })
+const numeroEnRango = ({ min, max }) => z.number({ error: 'debe ser un número válido'})
   .min(min, 'está fuera de rango').max(max, 'está fuera de rango');
 const numeroOpcional = rango => numeroEnRango(rango).nullish().transform(v => v ?? null);
 const textoLimitado = (maximo, requerido = false) => z.preprocess(v => v == null ? '' : v,
@@ -63,7 +60,7 @@ const instanteISO = z.preprocess(v => v === '' || v == null ? null : v,
     .regex(/^\d{4}-\d{2}-\d{2}T/, 'no es una fecha ISO válida')
     .refine(v => Number.isFinite(Date.parse(v)), 'no es una fecha ISO válida').nullable());
 
-function validar(esquema, valor, campo) {
+function validar(esquema, valor, campo){
   const resultado = esquema.safeParse(valor);
   if (resultado.success) return resultado.data;
   const error = resultado.error.issues[0];
@@ -71,16 +68,23 @@ function validar(esquema, valor, campo) {
 }
 
 function conservarResumen(original, calculado) {
-  if (!esObjeto(original)) original = {};
-  const resumen = {};
-  for (const [grupo, valores] of Object.entries(calculado)) {
+  if(!esObjeto(original)) {original={};}
+  const resumen={};
+  for(const [grupo,valores] of Object.entries(calculado)){
     resumen[grupo] = {};
-    for (const [campo, valor] of Object.entries(valores)) {
-      const guardado = original[grupo]?.[campo];
-      if (guardado === null || (typeof guardado === "number" && Number.isFinite(guardado))) {
-        resumen[grupo][campo] = guardado;
-      } else {
-        resumen[grupo][campo] = valor == null ? null : redondear(valor);
+    for (const [campo,valor] of Object.entries(valores)){
+      let guardado;
+      if (original[grupo] != null) {
+        guardado = original[grupo][campo];
+      }
+      const numeroValido = typeof guardado === "number" &&
+        Number.isFinite(guardado);
+      if(guardado === null||numeroValido) {
+        resumen[grupo][campo] =guardado;
+      }else if (valor==null){
+        resumen[grupo][campo]= null;
+      }else{
+        resumen[grupo][campo]= redondear(valor);
       }
     }
   }
@@ -103,7 +107,21 @@ const esquemaMuestra = z.object({
   consignaObjetivoPct: numeroOpcional(RANGOS_NUMERICOS.potPct),
   instante: instanteISO,
   fuente: z.preprocess(v => typeof v === 'string' ? limitarTexto(v, 30) : '', z.string()),
-});
+}).transform(muestra => ({
+  segundo: muestra.segundo,
+  instante: muestra.instante,
+  velms: muestra.velMs,
+  tempc: muestra.tempC,
+  potpct: muestra.potPct,
+  consignaobjetivopct: muestra.consignaObjetivoPct,
+  flujoestable: muestra.flujoEstable,
+  caudalm3s: muestra.caudalM3s,
+  presionpa: muestra.presionPa,
+  frechz: muestra.frecHz,
+  corra: muestra.corrA,
+  rpm: muestra.rpm,
+  fuente: muestra.fuente,
+}));
 const esquemaMuestras = z.array(esquemaMuestra).min(1, 'no contiene muestras de medición')
   .max(LIMITE_MUESTRAS_MEDICION, `supera el límite de ${LIMITE_MUESTRAS_MEDICION} muestras`);
 
@@ -126,16 +144,12 @@ const esquemaMedicion = z.object({
 }));
 
 const esquemaCabecera = z.object({
-  formato: z.literal(FORMATO_MEDICION_TUNELAB, { error: 'no es una medición Tunelab válida' }),
-  version: z.literal(VERSION_FORMATO_MEDICION, { error: 'debe ser 1.3; las versiones anteriores ya no se admiten' }),
-}, { error: 'no contiene un objeto JSON válido' });
+  formato:z.literal(FORMATO_MEDICION_TUNELAB, {error:'no es una medición Tunelab válida' }),
+  version:z.literal(VERSION_FORMATO_MEDICION, {error:'debe ser 1.3; las versiones anteriores ya no se admiten' }),
+},{ error:'no contiene un objeto JSON válido'});
 
-export function crearDocumentoMedicionTunelab({
-  ensayo,
-  medicion,
-}) {
+export function crearDocumentoMedicionTunelab({ensayo,medicion,}) {
   const muestras = medicion.muestras || [];
-
   return {
     formato: FORMATO_MEDICION_TUNELAB,
     version: VERSION_FORMATO_MEDICION,
@@ -146,54 +160,65 @@ export function crearDocumentoMedicionTunelab({
       nombre: ensayo?.nombre || "Ensayo sin nombre",
       objetivo: ensayo?.objetivo || "",
       descripcion: ensayo?.descripcion || "",
-      fecha: ensayo?.fecha || (ensayo?.creado_en ? formatearFecha(ensayo.creado_en) : ""),
-      hora: ensayo?.hora || (ensayo?.creado_en ? formatearHora(ensayo.creado_en) : ""),
+      fecha: ensayo?.fecha || (ensayo?.creado_en ? formatearfecha(ensayo.creado_en) : ""),
+      hora: ensayo?.hora || (ensayo?.creado_en ? formatearhora(ensayo.creado_en) : ""),
     },
     medicion: {
       id: medicion.id,
-      nombre: medicion.nombre || "Medicion sin nombre",
-      fecha: medicion.fecha || "",
-      hora: medicion.hora || "",
-      estado: medicion.estado ?? null,
-      fechaInicio: medicion.fechaInicio ?? null,
-      fechaFin: medicion.fechaFin ?? null,
+      nombre:medicion.nombre || "Medicion sin nombre",
+      fecha: medicion.fecha||"",
+      hora: medicion.hora||"",
+      estado: medicion.estado??null,
+      fechaInicio:medicion.fechaInicio ?? null,
+      fechaFin: medicion.fechaFin ??null,
       calibracionVersion: medicion.calibracionVersion ?? null,
-      durSeg: medicion.durSeg ?? 0,
-      duracionPrevistaSeg: medicion.duracionPrevistaSeg ?? null,
+      durSeg:medicion.durSeg ??0,
+      duracionPrevistaSeg:medicion.duracionPrevistaSeg ?? null,
       totalMuestras: muestras.length,
       objetivos: {
         velocidadMs: medicion.objVelMs ?? null,
-        potPct: medicion.objPotPct ?? null,
+        potPct: medicion.objPotPct??null,
       },
       resumen: {
-        velocidad: medicion.velocidad,
-        temperatura: medicion.temperatura,
+        velocidad:medicion.velocidad,
+        temperatura:medicion.temperatura,
         potencia: medicion.potencia,
-        tecnicos: medicion.tecnicos,
+        tecnicos:medicion.tecnicos,
       },
     },
-    muestras,
+    muestras: muestras.map(muestra => ({
+      segundo: muestra.segundo,
+      ...(muestra.instante===undefined?{}:{ instante: muestra.instante}),
+      velMs: muestra.velms,
+      tempC: muestra.tempc,
+      potPct: muestra.potpct,
+      consignaObjetivoPct: muestra.consignaobjetivopct,
+      flujoEstable: muestra.flujoestable,
+      caudalM3s: muestra.caudalm3s,
+      presionPa:muestra.presionpa,
+      frecHz: muestra.frechz,
+      corrA:muestra.corra,
+      rpm:muestra.rpm,
+      fuente:muestra.fuente,
+    })),
   };
 }
 
 export function crearNombreArchivoMedicion(documento) {
   const nombreEnsayo = normalizarNombreArchivo(documento?.ensayo?.nombre || "ensayo");
   const nombreMedicion = normalizarNombreArchivo(documento?.medicion?.nombre || "medicion");
-
   return `${nombreEnsayo}_${nombreMedicion}.json`;
 }
 
 function descargarBlob(blob, nombreArchivo) {
   const url = URL.createObjectURL(blob);
   const enlace = document.createElement("a");
-
   enlace.href = url;
   enlace.download = nombreArchivo;
   document.body.appendChild(enlace);
   enlace.click();
   enlace.remove();
   URL.revokeObjectURL(url);
-
   return true;
 }
 
@@ -202,10 +227,7 @@ export function descargarArchivoMed({ ensayo, medicion }) {
     return false;
   }
 
-  const documento = crearDocumentoMedicionTunelab({
-    ensayo,
-    medicion,
-  });
+  const documento = crearDocumentoMedicionTunelab({ensayo, medicion,});
   const blob = new Blob([JSON.stringify(documento, null, 2)], {
     type: "application/json;charset=utf-8",
   });
@@ -217,33 +239,27 @@ export function descargarZipEnsayo({ ensayo, mediciones = [] }) {
     return false;
   }
 
-  const archivos = mediciones.map((medicion, indice) => {
-    const documento = crearDocumentoMedicionTunelab({
-      ensayo,
-      medicion,
-    });
+  const archivos =mediciones.map((medicion, indice) => {
+    const documento= crearDocumentoMedicionTunelab({ensayo,medicion,});
     const nombreMedicion = crearNombreArchivoMedicion(documento).replace(/\.json$/i, "");
-    return {
-      nombre: String(indice + 1).padStart(2, "0") + "_" + nombreMedicion + ".json",
+    return {nombre: String(indice + 1).padStart(2, "0") + "_" + nombreMedicion + ".json",
       contenido: JSON.stringify(documento, null, 2),
     };
   });
-  const entradas = Object.fromEntries(archivos.map(({ nombre, contenido }) => [nombre, strToU8(contenido)]));
-  const blob = new Blob([zipSync(entradas, { level: 0 })], { type: 'application/zip' });
+  const entradas= Object.fromEntries(archivos.map(({ nombre, contenido }) => [nombre, strToU8(contenido)]));
+  const blob =new Blob([zipSync(entradas, { level: 0 })], { type: 'application/zip' });
   return descargarBlob(blob, normalizarNombreArchivo(ensayo.nombre || "ensayo") + ".zip");
 }
 
 export function normalizarDocumentoMedicionTunelab(documento, nombreArchivo = "") {
   validar(esquemaCabecera, documento, 'archivo');
+  const ensayo=validar(esquemaEnsayo, documento.ensayo, 'ensayo');
+  const muestras=validar(esquemaMuestras, documento.muestras, 'muestras');
 
-  const ensayo = validar(esquemaEnsayo, documento.ensayo, 'ensayo');
-  const muestras = validar(esquemaMuestras, documento.muestras, 'muestras');
-  const medicionBase = validar(esquemaMedicion, documento.medicion, 'medicion');
-  const exportadoEn = validar(textoLimitado(LIMITES_TEXTO.exportadoEn), documento.exportadoEn, 'exportadoEn');
-  const resumenCalculado = conservarResumen(documento.medicion.resumen, analizarMuestras(muestras));
-  const fuenteTunel = FUENTES_TUNEL_VALIDAS.has(documento.fuenteTunel)
-    ? documento.fuenteTunel
-    : "desconocida";
+  const medicionBase=validar(esquemaMedicion, documento.medicion, 'medicion');
+  const exportadoEn =validar(textoLimitado(LIMITES_TEXTO.exportadoEn), documento.exportadoEn, 'exportadoEn');
+  const resumenCalculado =conservarResumen(documento.medicion.resumen, analizarMuestras(muestras));
+  const fuenteTunel= FUENTES_TUNEL_VALIDAS.has(documento.fuenteTunel) ? documento.fuenteTunel : "desconocida";
 
   return {
     nombreArchivo: limitarTexto(nombreArchivo, LIMITES_TEXTO.nombreArchivo),
@@ -254,11 +270,11 @@ export function normalizarDocumentoMedicionTunelab(documento, nombreArchivo = ""
     ensayo,
     medicion: {
       ...medicionBase,
-      totalMuestras: muestras.length,
+      totalMuestras:muestras.length,
       fuente: fuenteTunel,
       velocidad: resumenCalculado.velocidad,
       temperatura: resumenCalculado.temperatura,
-      potencia: resumenCalculado.potencia,
+      potencia:resumenCalculado.potencia,
       tecnicos: resumenCalculado.tecnicos,
       muestras,
     },

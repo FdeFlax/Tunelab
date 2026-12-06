@@ -15,7 +15,7 @@ import { useConexionTunel } from "../logicaPantallas/useTunel";
 import { descargarArchivoMed } from "../servicios/archivos/medicionArchivo";
 import { useCatalogoEnsayos, useDetalleMedicion } from "../logicaPantallas/useEnsayos";
 import { versionSesionApi } from "../servicios/api/clienteApi";
-import { formatearFecha, formatearHora, formatearFechaHora } from "../servicios/formato";
+import { formatearfecha, formatearhora, formatearfyh } from "../servicios/formato";
 
 function normalizarTexto(texto) {
   return String(texto || "").toLowerCase().trim();
@@ -143,7 +143,7 @@ function PaginaDocente() {
       await borrarEnsayoDocenteApi(ensayo.id);
       if (sesion !== versionSesionApi) return;
       setAviso("Ensayo borrado");
-      await retirarRegistroBorrado(cliente, { ensayoId: ensayo.id }, sesion);
+      await retirarRegistroBorrado(cliente, { ensayoid: ensayo.id }, sesion);
     } catch {
       if (sesion === versionSesionApi) setAviso("No se ha podido borrar el ensayo");
     }
@@ -164,7 +164,7 @@ function PaginaDocente() {
       if (sesion !== versionSesionApi) return;
       setMedicionId(actual => actual === medicion.id ? null : actual);
       setAviso("Medicion borrada");
-      await retirarRegistroBorrado(cliente, { ensayoId: ensayoSeleccionado.id, medicionId: medicion.id }, sesion);
+      await retirarRegistroBorrado(cliente, { ensayoid: ensayoSeleccionado.id, medicionid: medicion.id }, sesion);
     } catch {
       if (sesion === versionSesionApi) setAviso("No se ha podido borrar la medicion");
     }
@@ -245,7 +245,7 @@ function PaginaDocente() {
                 >
                   <strong>{ensayo.nombre}</strong>
                   <span>
-                    {formatearFecha(ensayo.creado_en)} · {formatearHora(ensayo.creado_en)}
+                    {formatearfecha(ensayo.creado_en)} · {formatearhora(ensayo.creado_en)}
                   </span>
                   <span>
                     {ensayo.usuario?.nombre || "Usuario sin nombre"} · {" "}
@@ -307,7 +307,7 @@ function PaginaDocente() {
                     </tr>
                     <tr>
                       <th scope="row">Creado</th>
-                      <td>{formatearFechaHora(ensayoSeleccionado.creado_en)}</td>
+                      <td>{formatearfyh(ensayoSeleccionado.creado_en)}</td>
                     </tr>
                     <tr>
                       <th scope="row">Objetivo</th>
@@ -333,7 +333,7 @@ function PaginaDocente() {
                       <article className="docmedicion" key={medicion.id}>
                         <div>
                           <strong>{medicion.nombre}</strong>
-                          <span>{formatearFechaHora(medicion.creado_en)}</span>
+                          <span>{formatearfyh(medicion.creado_en)}</span>
                         </div>
                         <div>
                           <button

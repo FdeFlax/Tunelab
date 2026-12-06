@@ -222,9 +222,10 @@
 
 .app-shell .dash2visorcard,
 .app-shell .dash2visor,
+.app-shell .dash2visor .tunnel-viewer,
 .app-shell .dash2visorcanvasplaceholder {
   border-color: var(--claro-borde);
-  background: #eaf3f8;
+  background: var(--claro-relleno);
 }
 
 .app-shell .dash2card strong {

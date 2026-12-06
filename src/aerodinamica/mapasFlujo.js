@@ -8,8 +8,7 @@ export const ORIENTACIONES = Object.freeze({
 export function leerCampo(volumen, configuracion) {
   const { malla, origenCm: origen, pasoCm: paso } = configuracion;
   const entradaMs = configuracion.aire?.velocidadMs;
-  // Umbral visual común: desde 20 m/s se usa el rojo, sin limitar los datos.
-  const escalaMaxMs = 20;
+  const escalaMaxMs = 18;
   if (!Number.isFinite(entradaMs) || entradaMs <= 0) {
     throw new Error('Falta la velocidad de entrada del mapa.');
   }
@@ -40,7 +39,6 @@ export function leerCampo(volumen, configuracion) {
     if (!Number.isFinite(rapidezRelativa) || (!esSolido && (rapidezRelativa < 0 || rapidezRelativa > 15))) {
       throw new Error('El volumen contiene valores inválidos.');
     }
-    // El servidor entrega U/Uentrada. -1 identifica el interior del objeto.
     if (esSolido) {
       velocidades[indice] = -1;
     } else {

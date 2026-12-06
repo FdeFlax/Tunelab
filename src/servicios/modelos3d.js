@@ -150,7 +150,10 @@ export async function importarGLB(buffer) {
     }
     geometria.center();
     geometria.scale(1 / ladoMayor, 1 / ladoMayor, 1 / ladoMayor);
-    return { positions: geometria.getAttribute('position').array };
+    return {
+      positions: geometria.getAttribute('position').array,
+      medidas: dimensiones.map(dimension => dimension / ladoMayor),
+    };
   } finally {
     geometria?.dispose();
     resultado?.scene.traverse(nodo => {

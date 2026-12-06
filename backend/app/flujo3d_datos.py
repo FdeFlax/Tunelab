@@ -11,7 +11,7 @@ from app.configuracion_tunel import parametros_flujo
 FLUJO = parametros_flujo()
 
 def identificar_modelo(parametros):
-    return "xlb-031-smagorinsky-v6-" + hashlib.sha256(json.dumps(parametros, sort_keys=True).encode()).hexdigest()[:16]
+    return "xlb-031-smagorinsky-v7-" + hashlib.sha256(json.dumps(parametros, sort_keys=True).encode()).hexdigest()[:16]
 
 
 BYTES_TRIANGULO = 3 * 3 * 4  # Tres vértices, tres coordenadas y cuatro bytes por float32.

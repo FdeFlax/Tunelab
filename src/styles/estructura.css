@@ -175,8 +175,8 @@
 }
 
 .app-shell .sidebar--open .sidelinkactive {
-  color: var(--primary);
-  background: #eaf2fc;
+  color: #444;
+  background: #e5e5e5;
 }
 
 .sidebar--open .sidelinkactive .sidelinklabel {
@@ -184,7 +184,7 @@
 }
 
 .sidelink:hover .sidelinklabel {
-  color: var(--primary);
+  color: #444;
   stroke: currentColor;
 }
 
@@ -643,7 +643,7 @@
 .app-shell .sidelinkactive,
 .app-shell .sidelinkactive .sidelinkicon,
 .app-shell .sidelinkactive .sidelinkicon svg {
-  color: var(--primary);
+  color: #444;
   stroke: currentColor;
 }
 
@@ -702,12 +702,12 @@
 }
 
 .app-shell .sidebar--collapsed :is(.sidelink, .sideactionbtn, .sideuser, .sidebar-logo):hover {
-  background: #f0f5fb;
+  background: #f2f2f2;
 }
 
 .app-shell .sidebar--collapsed .sidelinkactive,
 .app-shell .sidebar--collapsed .sidelinkactive:hover {
-  background: #eaf2fc;
+  background: #e5e5e5;
 }
 
 .app-shell .sidebar--collapsed .sideactionbtnsalir:hover {
@@ -715,9 +715,9 @@
 }
 
 .app-shell .sidebar--open .sidelink:hover {
-  background: #f0f5fb;
+  background: #f2f2f2;
 }
 
 .app-shell .sidebar--open .sidelinkactive:hover {
-  background: #eaf2fc;
+  background: #e5e5e5;
 }

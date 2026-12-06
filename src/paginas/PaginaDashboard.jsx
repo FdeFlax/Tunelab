@@ -63,15 +63,15 @@ function MedidorPanel({ titulo, valor, maximo, unidad, objetivo, tono = "azul" }
 
 function PaginaDashboard({ onAbrirControl, onAbrirRegistro }) {
   const { conexion: conexionTunel } = useConexionTunel();
-  const { estadoTunel } = useTunel();
-  const ensayoActivo = obtenerEnsayoActivo(estadoTunel);
-  const hayError = !estadoTunel.permiteCtrl || Boolean(estadoTunel.errorCaptura);
-  const estadoOperativo = obtenerEstadoOperativoTunel(estadoTunel, { conectado: Boolean(conexionTunel?.usuario || conexionTunel?.conectado) });
+  const { estadotunel } = useTunel();
+  const ensayoActivo = obtenerEnsayoActivo(estadotunel);
+  const hayError = !estadotunel.permitectrl || Boolean(estadotunel.errorcaptura);
+  const estadoOperativo = obtenerEstadoOperativoTunel(estadotunel, { conectado: Boolean(conexionTunel?.usuario || conexionTunel?.conectado) });
 
   const datosContexto = [
     {
       titulo: "Modo",
-      valor: estadoTunel.fuente ? estadoTunel.fuente : "Desconocido",
+      valor: estadotunel.fuente ? estadotunel.fuente : "Desconocido",
       tono: "azul",
     },
     {
@@ -81,7 +81,7 @@ function PaginaDashboard({ onAbrirControl, onAbrirRegistro }) {
     },
     {
       titulo: "Tiempo de funcionamiento",
-      valor: formatearTiempoFuncionamiento(estadoTunel.tiempoSeg),
+      valor: formatearTiempoFuncionamiento(estadotunel.tiemposeg),
       tono: "azul",
     },
   ];
@@ -89,21 +89,21 @@ function PaginaDashboard({ onAbrirControl, onAbrirRegistro }) {
   const medidores = [
     {
       titulo: "Velocidad del aire",
-      valor: estadoTunel.velMs,
+      valor: estadotunel.velms,
       maximo: VELOCIDAD_MAX_DASHBOARD_MS,
       unidad: "m/s",
       tono: "cian",
     },
     {
       titulo: "Caudal",
-      valor: estadoTunel.caudalM3s ?? 0,
+      valor: estadotunel.caudalm3s ?? 0,
       maximo: CAUDAL_MAX_DASHBOARD_M3S,
       unidad: "m³/s",
       tono: "azul",
     },
     {
       titulo: "Consigna variador",
-      valor: estadoTunel.consignaVariadorPct,
+      valor: estadotunel.consignavariadorpct,
       maximo: 100,
       unidad: "%",
       tono: "azul",
@@ -124,13 +124,13 @@ function PaginaDashboard({ onAbrirControl, onAbrirRegistro }) {
     },
     {
       titulo: "Medicion activa",
-      valor: estadoTunel.medActiva ? "SI" : "NO",
-      tono: estadoTunel.medActiva ? "verde" : "azul",
+      valor: estadotunel.medactiva ? "SI" : "NO",
+      tono: estadotunel.medactiva ? "verde" : "azul",
     },
     {
       titulo: "Comunicación",
-      valor: estadoTunel.permiteCtrl ? "Servidor conectado" : "Sin comunicación",
-      detalle: estadoTunel.errorCaptura,
+      valor: estadotunel.permitectrl ? "Servidor conectado" : "Sin comunicación",
+      detalle: estadotunel.errorcaptura,
       tono: hayError ? "ambar" : "verde",
       conAviso: hayError,
     },

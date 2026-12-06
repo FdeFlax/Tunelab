@@ -223,26 +223,8 @@
   line-height: 1.65;
 }
 
-.page--inspeccion .inspchips {
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 2px;
-  display: flex;
-}
-
-.page--inspeccion .inspchip {
-  border: 1px solid #8297b540;
-  align-items: center;
-  min-height: 30px;
-  padding: 7px 10px;
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1;
-  display: inline-flex;
-}
-
 .page--inspeccion .inspdetalles {
-  grid-template-columns: repeat(3,minmax(0,1fr));
+  grid-template-columns: minmax(0,1fr);
   gap: 16px;
   margin-top: 10px;
   display: grid;
@@ -343,23 +325,17 @@
   color: #63728d;
 }
 
-.app-shell .page--inspeccion .inspchip {
-  color: #294962;
-  background: #eef4f8;
-  border-color: #c4d2de;
-}
-
 .app-shell .page--inspeccion .inspdetalle {
-  background: #f3f8fc;
-  border-color: #c8d5df;
+  background: #f3f3f3;
+  border-color: #d1d1d1;
 }
 
 .app-shell .page--inspeccion .inspdetalle span {
-  color: #004a6f;
+  color: #444;
 }
 
 .app-shell .page--inspeccion .inspdetalle p {
-  color: #586880;
+  color: #616161;
 }
 
 .app-shell .page--inspeccion .inspitem {
@@ -506,13 +482,13 @@
 .app-shell .page--inspeccion .inspselectoritem strong,
 .app-shell .page--inspeccion .inspactivotitulo,
 .app-shell .page--inspeccion .inspactivoresumen {
-  color: #07172b;
+  color: #444;
 }
 
 .app-shell .page--inspeccion .inspitem span,
 .app-shell .page--inspeccion .inspselectoritem span,
 .app-shell .page--inspeccion .inspactivotexto {
-  color: #344f68;
+  color: #616161;
 }
 
 .app-shell .page--inspeccion :is(.inspitem, .inspselectoritem, .inspselectorcontrol, .visorpuntoboton):hover {

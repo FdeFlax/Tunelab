@@ -156,9 +156,9 @@ Estas restricciones afectan a los archivos importados en Aerodinámica. El model
 
 La geometría estática se centra y escala antes de enviar sus triángulos al servidor. El lado mayor inicial es de 20 cm, ajustado si no cabe; puede cambiarse desde la interfaz. El navegador comprueba las dimensiones, pero permite previsualizar una malla abierta. Al solicitar el cálculo, Trimesh comprueba el cierre, las caras y su orientación antes de voxelizar o iniciar XLB. Si el sólido no es válido, el servidor devuelve un aviso y no genera mapas. No hay reparación automática ni comprobación completa de autointersecciones. Los detalles de tamaño próximo a una celda no quedan bien resueltos.
 
-XLB ejecuta D3Q27 con `SmagorinskyLESBGK`, coeficiente 0,17 y precisión FP32. La entrada es uniforme, la salida extrapolada, y las paredes y el objeto son inmóviles. El coeficiente no está calibrado para el túnel. Se realizan 6000 pasos con controles de fallo numérico cada 200 pasos; terminar no demuestra convergencia ni independencia de malla.
+XLB ejecuta D3Q27 con `SmagorinskyLESBGK`, coeficiente 0,17 y precisión FP32. El aire entra por la derecha y sale por la izquierda, en la dirección negativa del eje X. La entrada es uniforme, la salida extrapolada, y las paredes y el objeto son inmóviles. El coeficiente no está calibrado para el túnel. Se realizan 6000 pasos con controles de fallo numérico cada 200 pasos; terminar no demuestra convergencia ni independencia de malla.
 
-Los mapas muestran la rapidez del último estado calculado, sin promediar en el tiempo. Su escala es de 0 a 20 m/s; valores superiores comparten el rojo del extremo, pero se conservan en los datos. No son mapas de presión ni una medida del arrastre. Las fotografías GUST configuran velocidades de entrada constantes, no una serie temporal de rachas. Falta validar los resultados con experimentos y estudios de resolución.
+Los mapas muestran la rapidez del último estado calculado, sin promediar en el tiempo. Su escala es de 0 a 18 m/s; valores superiores comparten el rojo del extremo, pero se conservan en los datos. No son mapas de presión ni una medida del arrastre. Las fotografías GUST configuran velocidades de entrada constantes, no una serie temporal de rachas. Falta validar los resultados con experimentos y estudios de resolución.
 
 <a id="referencias-del-calculo"></a>
 

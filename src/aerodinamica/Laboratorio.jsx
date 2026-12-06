@@ -43,7 +43,29 @@ export default function Laboratorio() {
   const [parametros, setParametros] = useState(null);
   const [consigna, setConsigna] = useState(null);
   const [tamanoElegido, setTamanoElegido] = useState(20);
-  const tamanoValido = Number.isFinite(tamanoElegido) && tamanoElegido > 0;
+  let limitesTamano = null;
+  if (modelo?.medidas && parametros && modelo.medidas.every(medida => medida > 0)) {
+    let minimo = 0;
+    let maximo = Infinity;
+    for (let eje = 0; eje < 3; eje++) {
+      minimo = Math.max(minimo, parametros.minimoObjetoCm / modelo.medidas[eje]);
+      maximo = Math.min(maximo, parametros.maximosObjetoCm[eje] / modelo.medidas[eje]);
+    }
+    // Redondear hacia dentro permite introducir los límites mostrados sin excederlos.
+    limitesTamano = {
+      minimo: Math.ceil(minimo * 100) / 100,
+      maximo: Math.floor(maximo * 100) / 100,
+    };
+  }
+  let ayudaTamano = 'Esperando los límites de tamaño.';
+  if (limitesTamano) {
+    ayudaTamano = `Mínimo: ${numero(limitesTamano.minimo)} cm · Máximo: ${numero(limitesTamano.maximo)} cm`;
+    if (limitesTamano.minimo > limitesTamano.maximo) {
+      ayudaTamano = 'No hay un tamaño compatible con las proporciones de este objeto.';
+    }
+  }
+  const tamanoValido = Number.isFinite(tamanoElegido) && tamanoElegido > 0 &&
+    (!limitesTamano || (tamanoElegido >= limitesTamano.minimo && tamanoElegido <= limitesTamano.maximo));
   const objeto = useMemo(() => {
     if (!modelo || !tamanoValido) return null;
     const ajuste = geometriaAjustada(modelo.positions, tamanoElegido);
@@ -65,6 +87,10 @@ export default function Laboratorio() {
     revision = evaluarObjeto(objeto, parametros);
   } else {
     revision = { titulo: 'Revisa el tamaño', motivo: 'Introduce un tamaño mayor que cero.' };
+    if (limitesTamano) {
+      revision.motivo = 'El tamaño debe estar dentro del intervalo indicado.';
+      if (limitesTamano.minimo > limitesTamano.maximo) revision.motivo = ayudaTamano;
+    }
   }
   const aire = flujo.capacidad.data?.parametros.aire;
 
@@ -153,6 +179,7 @@ export default function Laboratorio() {
       }} />
       <div className="acciones-laboratorio" role="group" aria-label="Acciones de aerodinámica">
         <button type="button" disabled={cargando || flujo.activo} title={`Archivo GLB, máximo ${LIMITES_GLB.bytesEntrada / 1048576} MB`} onClick={() => archivo.current.click()}>Importar GLB</button>
+        <span className="archivo-info" aria-busy={cargando} aria-live="polite">{modelo?.nombre || 'Ningún objeto cargado'}</span>
         <div className="acciones-calculo">
           <button className="primario" type="button" aria-describedby="detalle-bloqueo-flujo estado-flujo" aria-busy={flujo.activo} disabled={calculoBloqueado} onClick={flujo.calcular}>
             {flujo.activo && <span className="indicador-calculo" aria-hidden="true" />}<span>{flujo.activo ? 'Calculando…' : 'Calcular flujo'}</span>
@@ -161,7 +188,6 @@ export default function Laboratorio() {
           {!capacidad.data?.configurado && <button type="button" onClick={() => capacidad.refetch()}>Reintentar conexión</button>}
         </div>
       </div>
-      <p className="archivo-info" aria-busy={cargando}>{modelo?.nombre || 'Ningún objeto cargado'}</p>
       <div className="entrada-flujo">
         <label htmlFor="consigna-flujo">Consigna del variador (%)</label>
         <input id="consigna-flujo" type="number" min="0" max="100" step="any" value={consigna ?? parametros?.consignaPct ?? ''}
@@ -171,12 +197,11 @@ export default function Laboratorio() {
       </div>
       {modelo && <div className="entrada-flujo">
         <label htmlFor="tamano-objeto">Tamaño del objeto (cm)</label>
-        <input id="tamano-objeto" type="number" min={parametros?.minimoObjetoCm} max={parametros ? Math.max(...parametros.maximosObjetoCm) : undefined} step="any"
+        <input id="tamano-objeto" type="number" min={limitesTamano?.minimo} max={limitesTamano?.maximo} step="any"
           value={tamanoElegido} disabled={cargando || flujo.activo || !parametros}
           aria-invalid={!tamanoValido || revision.titulo === 'Revisa el tamaño'} aria-describedby="ayuda-tamano detalle-bloqueo-flujo detalle-limites-flujo"
           onChange={e => setTamanoElegido(e.target.value === '' ? '' : Number(e.target.value))} />
-        <span id="ayuda-tamano">Longitud del lado mayor. Se mantienen las proporciones.</span>
-        {objeto && <p className="medidas-objeto ayuda" aria-live="polite">Longitud: {numero(objeto.medidas[0])} cm · Altura: {numero(objeto.medidas[1])} cm · Ancho: {numero(objeto.medidas[2])} cm</p>}
+        <span id="ayuda-tamano" aria-live="polite">{ayudaTamano}</span>
       </div>}
       <p id="estado-carga" role="status" className="ayuda">{avisoCarga}</p>
       {revision.titulo && <div className="bloqueo-flujo" role="status"><strong>{revision.titulo}</strong><p id="detalle-bloqueo-flujo">{revision.motivo}</p>{revision.detalles && <p id="detalle-limites-flujo">{revision.detalles}</p>}</div>}
