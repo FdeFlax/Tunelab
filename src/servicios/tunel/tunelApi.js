@@ -39,7 +39,6 @@ export function estadodesdeconsulta(consulta) {
     }
 
     estado.velms = datos.velocidad_ms;
-    estado.tempc = datos.temperatura_c;
     estado.frechz = datos.frecuencia_hz;
     estado.corra = datos.corriente_a;
     estado.rpm = datos.rpm;

@@ -18,11 +18,10 @@ const magnitudes = {
   caudal: { titulo: "Caudal", unidad: "m³/s" },
   potencia: { titulo: "Consigna variador", unidad: "%" },
   presion: { titulo: "Presión dinámica", unidad: "Pa" },
-  temperatura: { titulo: "Temperatura", unidad: "°C" },
 };
 
 function GraficaMedicion({ titulo, unidad = "", datos = VACIO,
-  yDesdeCero = false, tramos = VACIO, marcas = VACIO }) {
+  tramos = VACIO, marcas = VACIO }) {
   const lienzo = useRef(null);
   const instancia = useRef(null);
   const consulta = useRef(-1);
@@ -62,7 +61,7 @@ function GraficaMedicion({ titulo, unidad = "", datos = VACIO,
             ticks: { maxTicksLimit: 6, callback: v => `${numeroInforme(v)} s` },
           },
           y: {
-            beginAtZero: yDesdeCero,
+            beginAtZero: true,
             border: { color: '#8799aa', width: 1, dash: [] },
             grid: { display: false },
             ticks: { maxTicksLimit: 5, callback: v => numeroInforme(v) },
@@ -107,7 +106,7 @@ function GraficaMedicion({ titulo, unidad = "", datos = VACIO,
       chart.destroy();
       instancia.current = null;
     };
-  }, [grafica, yDesdeCero, tramos, marcas, unidad]);
+  }, [grafica, tramos, marcas, unidad]);
 
   function consultarConTeclado(evento) {
     const chart = instancia.current;
@@ -282,7 +281,7 @@ function ContenidoInforme({
       </div>}
       {vista === "grafica" && <section className="analisis-seccion" aria-label="Evolución de la medición">
         <GraficaMedicion key={magnitud} titulo={variable.titulo} unidad={` ${variable.unidad}`}
-          datos={trazas[magnitud] || []} tramos={tramos} marcas={marcas} yDesdeCero={magnitud !== "temperatura"} />
+          datos={trazas[magnitud] || []} tramos={tramos} marcas={marcas} />
       </section>}
       {vista === "muestras" && <TablaMuestrasComun muestras={muestras} />}
 

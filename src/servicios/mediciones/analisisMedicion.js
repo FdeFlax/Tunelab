@@ -129,7 +129,6 @@ export function crearTrazas(muestras = []) {
   const campos= {
     velocidad: "velms",
     caudal: "caudalm3s",
-    temperatura: "tempc",
     potencia: "potpct",
     presion: "presionpa"
   };

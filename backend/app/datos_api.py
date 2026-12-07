@@ -107,7 +107,7 @@ class TunelEstadoRespuesta(BaseModel):
     velocidad_ms: float
     presion_pa: float
     caudal_m3s: float
-    temperatura_c: float
+    temperatura_c: float | None
     frecuencia_hz: float
     corriente_a: float
     rpm: int

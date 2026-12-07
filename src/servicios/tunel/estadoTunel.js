@@ -1,5 +1,3 @@
-import { FICHA_TUNEL_ACTIVO } from "./fichaTunel.js";
-
 export function crearestadotunelbase() {
   return {
     ensayoactivoid: null,
@@ -11,7 +9,6 @@ export function crearestadotunelbase() {
     medseg: 0,
     flujoestable: false,
     consignavariadorpct: 0,
-    tempc: FICHA_TUNEL_ACTIVO.simulador.temperaturaInicialC,
     velms: 0,
     presionpa: 0,
     caudalm3s: 0,

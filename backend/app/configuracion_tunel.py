@@ -77,9 +77,7 @@ def validar_configuracion(c):
         numero(f'calibracion.velocidad.puntos.{i}.velocidadMs')
         if i and p['consignaPct'] <= puntos[i - 1]['consignaPct']:
             raise ValueError('shared/tunel.json: ordena las consignas de menor a mayor, sin repetirlas.')
-    numero('simulador.temperaturaInicialC', -273.149)
     numero('simulador.consignaInicialPct', 0, 100)
-    numero('simulador.aumentoTemperaturaPorPct')
     for key in ('rampaPctPorSegundo', 'frecuenciaMaximaHz', 'corrienteMaximaA', 'rpmMaximas'):
         positivo(f'simulador.{key}')
     a = valor('aerodinamica')

@@ -24,7 +24,7 @@ class EstadoTunel:
     potencia_objetivo: float
     potencia_aplicada: float
     velocidad_ms: float
-    temperatura_c: float
+    temperatura_c: float | None
     frecuencia_hz: float
     corriente_a: float
     rpm: int
@@ -48,7 +48,7 @@ class ControladorTunelSimulado:
             potencia_objetivo=SIMULADOR["consignaInicialPct"],
             potencia_aplicada=0,
             velocidad_ms=0,
-            temperatura_c=SIMULADOR["temperaturaInicialC"],
+            temperatura_c=None,
             frecuencia_hz=0,
             corriente_a=0,
             rpm=0,
@@ -112,35 +112,52 @@ class ControladorTunelSimulado:
             }
 
     def _actualizar_lecturas(self) -> None:
+        estado = self._estado
         ahora = datetime.utcnow()
-        delta_seg = max(0.0, (ahora - self._estado.actualizado_en).total_seconds())
-        objetivo = self._estado.potencia_objetivo if self._estado.encendido else 0
+        delta_seg = max(0, (ahora - estado.actualizado_en).total_seconds())
+
+        objetivo = estado.potencia_objetivo
+        if not estado.encendido:
+            objetivo = 0
+
         paso_maximo = SIMULADOR["rampaPctPorSegundo"] * delta_seg
 
-        if self._estado.potencia_aplicada < objetivo:
-            self._estado.potencia_aplicada = min(objetivo, self._estado.potencia_aplicada + paso_maximo)
-        elif self._estado.potencia_aplicada > objetivo:
-            self._estado.potencia_aplicada = max(objetivo, self._estado.potencia_aplicada - paso_maximo)
+        if estado.potencia_aplicada < objetivo:
+            estado.potencia_aplicada = min(objetivo, estado.potencia_aplicada + paso_maximo)
+        elif estado.potencia_aplicada > objetivo:
+            estado.potencia_aplicada = max(objetivo, estado.potencia_aplicada - paso_maximo)
 
-        potencia = self._estado.potencia_aplicada
-        self._estado.frecuencia_hz = round((potencia / 100) * SIMULADOR["frecuenciaMaximaHz"], 1)
-        self._estado.velocidad_ms = round(calcular_velocidad_por_potencia(potencia), 3)
-        # Estado y muestras comparten las magnitudes con su precision de almacenamiento.
-        self._estado.presion_pa = round(0.5 * DENSIDAD_AIRE * self._estado.velocidad_ms ** 2, 4)
-        self._estado.caudal_m3s = round(AREA_SECCION_ENSAYO_M2 * self._estado.velocidad_ms, 4)
-        self._estado.temperatura_c = round(SIMULADOR["temperaturaInicialC"] + potencia * SIMULADOR["aumentoTemperaturaPorPct"], 1)
-        self._estado.corriente_a = round((self._estado.frecuencia_hz / SIMULADOR["frecuenciaMaximaHz"]) * SIMULADOR["corrienteMaximaA"], 1)
-        self._estado.rpm = round((self._estado.frecuencia_hz / SIMULADOR["frecuenciaMaximaHz"]) * SIMULADOR["rpmMaximas"])
-        self._estado.velocidad_objetivo_ms = calcular_velocidad_por_potencia(self._estado.potencia_objetivo)
-        estable = self._estado.encendido and self._estado.velocidad_objetivo_ms > 0 and abs(
-            self._estado.velocidad_ms - self._estado.velocidad_objetivo_ms
-        ) <= CALIBRACION["toleranciaEstabilidadMs"]
-        self._estable_desde = (self._estable_desde or ahora) if estable else None
-        self._estado.estabilidad_segundos = max(0, (ahora - self._estable_desde).total_seconds()) if estable else 0
-        self._estado.flujo_estable = self._estado.estabilidad_segundos >= CALIBRACION["segundosEstabilidadRequeridos"]
-        if self._estado.encendido and self._inicio_marcha:
-            self._estado.tiempo_funcionamiento_segundos = max(0, int((ahora - self._inicio_marcha).total_seconds()))
-        self._estado.actualizado_en = ahora
+        potencia = estado.potencia_aplicada
+        frecuencia_maxima = SIMULADOR["frecuenciaMaximaHz"]
+        estado.frecuencia_hz = round(potencia / 100 * frecuencia_maxima, 1)
+        estado.velocidad_ms = round(calcular_velocidad_por_potencia(potencia), 3)
+        estado.presion_pa = round(0.5 * DENSIDAD_AIRE * estado.velocidad_ms ** 2, 4)
+        estado.caudal_m3s = round(AREA_SECCION_ENSAYO_M2 * estado.velocidad_ms, 4)
+
+        fraccion = estado.frecuencia_hz / frecuencia_maxima
+        estado.corriente_a = round(fraccion * SIMULADOR["corrienteMaximaA"], 1)
+        estado.rpm = round(fraccion * SIMULADOR["rpmMaximas"])
+
+        estado.velocidad_objetivo_ms = calcular_velocidad_por_potencia(estado.potencia_objetivo)
+        diferencia = abs(estado.velocidad_ms - estado.velocidad_objetivo_ms)
+        tolerancia = CALIBRACION["toleranciaEstabilidadMs"]
+        estable = estado.encendido and estado.velocidad_objetivo_ms > 0 and diferencia <= tolerancia
+
+        if estable:
+            if self._estable_desde is None:
+                self._estable_desde = ahora
+            estado.estabilidad_segundos = max(0, (ahora - self._estable_desde).total_seconds())
+        else:
+            self._estable_desde = None
+            estado.estabilidad_segundos = 0
+
+        estado.flujo_estable = estado.estabilidad_segundos >= CALIBRACION["segundosEstabilidadRequeridos"]
+
+        if estado.encendido and self._inicio_marcha:
+            tiempo = (ahora - self._inicio_marcha).total_seconds()
+            estado.tiempo_funcionamiento_segundos = max(0, int(tiempo))
+
+        estado.actualizado_en = ahora
 
     @staticmethod
     def _limitar_potencia(valor: float) -> float:
